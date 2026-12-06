@@ -2,7 +2,7 @@
 
 **Proyecto aplicado de Inteligencia Artificial** · Especialización en Ciencia de Datos · UPeU · 2026–2027
 
-**Integrantes:** _Carlos Alfonso Arroyo Zuniga_ _Manuel Tuesta Moreno_
+**Integrantes:** _Carlos Alfonso Arroyo Zuniga_
 **Docente:** Dr. Marcondes Ricarte
 
 > Entrega: **Checkpoint 1 (CP1)**: problema, cliente y artículo científico base.
