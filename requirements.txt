@@ -1,1 +1,16 @@
-ultralytics
+# Núcleo (pruebas, esquemas y capa RAG sin dependencias pesadas)
+pytest>=8
+pydantic>=2.5
+requests>=2.31
+
+# Visión computacional (CP2–CP3)
+ultralytics>=8.1
+pillow>=10.0
+pyyaml>=6.0
+
+# Aplicación (CP4)
+gradio>=4.0
+
+# Opcionales para RAG con embeddings (descomentar en CP4 si se usan)
+# sentence-transformers
+# faiss-cpu

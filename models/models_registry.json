@@ -1,0 +1,33 @@
+{
+  "models": [
+    {
+      "id": "baseline-coco",
+      "filename": "yolov8n.pt",
+      "rel_path": "",
+      "label": "YOLOv8n preentrenado COCO (línea base, sin ajuste)",
+      "is_default": true,
+      "architecture": "yolov8n",
+      "task": "detect",
+      "classes": "80 clases COCO (incluye bottle y cup; no tiene red, neumático ni fragmento plástico)",
+      "license": "AGPL-3.0 (Ultralytics)",
+      "source": "https://github.com/ultralytics/assets/releases",
+      "test_metrics": "pendiente (CP2)"
+    },
+    {
+      "id": "ft-v1",
+      "filename": "yolov8n_residuos_best.pt",
+      "rel_path": "models/yolov8n_residuos_best.pt",
+      "label": "YOLOv8n ajustado a residuos costeros (v1)",
+      "is_default": false,
+      "architecture": "yolov8n",
+      "task": "detect",
+      "classes": ["botella_plastico", "bolsa_plastico", "envase_rigido", "fragmento_plastico",
+                  "red_cabo_pesca", "neumatico", "madera", "otro_residuo"],
+      "license": "AGPL-3.0 (derivado de Ultralytics)",
+      "source": "pendiente: enlace a Drive/Hugging Face tras el CP3",
+      "sha256": "pendiente",
+      "hyperparameters": {"epochs": 50, "imgsz": 640, "batch": 16, "lr0": 0.01, "seed": 42},
+      "test_metrics": "pendiente (CP3)"
+    }
+  ]
+}
