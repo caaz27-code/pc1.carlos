@@ -29,11 +29,11 @@ PYTHONPATH=src python -m project.data                              # → data/pr
 - **Partición sin fuga:** ~80/10/10 agrupada por `fuente/lote` (`src/project/data.py`). En TACO, con semilla 42: prueba = lotes 5 y 14 (212 imágenes), validación = lotes 2 y 3 (189), entrenamiento = el resto (1,099). Fotos de un mismo lote nunca quedan repartidas entre particiones.
 - **Clases:** taxonomía de 8 clases en `src/project/classes.py`, con mapeo desde las categorías de TACO y SeaClear.
 
-### Fotografías de referencia (no se versionan)
+### Fotos de prueba propias
 
-Las 36 fotografías reunidas por el grupo (`FOTOS.zip`) provienen de medios y sitios web, y varias tienen marcas de agua o texto superpuesto. **No se suben al repositorio** porque no tenemos licencia para redistribuirlas. Sirven solo como referencia visual de los escenarios **litoral**, **muelle** y **agua**, y para pruebas cualitativas de la demo. Guardarlas localmente en `data/evidencia/`, que está ignorada por git.
+`data/sample/fotos_prueba/`: 31 fotografías aportadas por el autor (16 de litoral, 3 de muelle y 12 de agua), redimensionadas a ≤ 1280 px. Se usan para **pruebas cualitativas** del detector y de la demo, no para entrenar, porque no tienen etiquetas. El detalle por archivo está en su [`README`](sample/fotos_prueba/README.md). Se excluyeron 5 imágenes que tenían textos o logos de terceros.
 
-Para el conjunto de prueba "local" se necesitan fotos **propias** tomadas en un desembarcadero, siguiendo la nota técnica de registro fotográfico del corpus: georreferencia, escala, vista panorámica y vista de detalle.
+Para la prueba de dominio cuantitativa (CP3) se anotará un subconjunto con etiquetas YOLO, siguiendo la nota técnica de registro fotográfico del corpus: georreferencia, escala, vista panorámica y vista de detalle.
 
 ## 2. Corpus del RAG
 

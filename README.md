@@ -67,7 +67,7 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
      | Prueba | 5, 14 | 212 | 483 |
 
    - **Limitación detectada:** TACO no tiene neumáticos ni madera, y solo tiene 29 redes o cabos (4 en prueba), justo las clases más típicas de un muelle pesquero. Hacen falta SeaClear y fotos locales para cubrirlas; mientras tanto, esas clases no se evalúan.
-   - **Fotos de referencia:** 36 imágenes de medios y web usadas solo como referencia visual; **no se versionan** porque no tenemos licencia para redistribuirlas.
+   - **Fotos de prueba propias:** 31 fotografías del autor (16 de litoral, 3 de muelle y 12 de agua) en [`data/sample/fotos_prueba/`](data/sample/fotos_prueba/), usadas para pruebas cualitativas, no para entrenar.
 2. **Corpus del RAG:** 24 fragmentos del *Compendio técnico y normativo ambiental* del grupo (escenarios, fichas, D.L. N.° 1278, D.S. N.° 014-2017-MINAM, NTP 900.058:2019, normas de pesca y portuarias, reglas operativas): [`data/corpus/normativa_residuos.jsonl`](data/corpus/normativa_residuos.jsonl).
 3. **Base operativa:** registros de inspección que genera la app ([`data/sample/inspecciones_ejemplo.csv`](data/sample/inspecciones_ejemplo.csv), datos ficticios de ejemplo).
 
@@ -82,7 +82,7 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 - **Cómo se compara:** COCO no tiene la clase "residuo". Sus clases se traducen a las del proyecto (`bottle → botella_plastico`; `cup`, `bowl` y `wine glass → envase_rigido`; `handbag`, `backpack` y `suitcase → bolsa_plastico`) y el resto (personas, botes, aves) se descarta. La misma función, `evaluate_on_split` en [`src/project/evaluation.py`](src/project/evaluation.py), evaluará el modelo ajustado en el CP3, con las mismas imágenes y la misma métrica.
 - **Cómo reproducirlo:** [`notebooks/cp2_datos_linea_base.ipynb`](notebooks/cp2_datos_linea_base.ipynb) en Google Colab descarga TACO, convierte, particiona y evalúa.
-- **Observación cualitativa:** en una foto de prueba con decenas de botellas en la orilla, el modelo COCO no detectó ningún residuo (umbral 0.25). En una foto de limpieza en un muelle detectó 7 "personas" y 1 "bote". Esto justifica el ajuste fino.
+- **Observación cualitativa:** con umbral 0.25, en [`litoral_24.jpg`](data/sample/fotos_prueba/litoral_24.jpg), con decenas de botellas en la orilla, el modelo COCO no detectó **ningún residuo**. En [`muelle_02.jpg`](data/sample/fotos_prueba/muelle_02.jpg) solo detectó 7 "personas" y 1 "bote". Esto justifica el ajuste fino.
 - **Preparación del ajuste (CP3):** ajuste fino completo de YOLOv8n (~3.2 M parámetros) con SGD, `lr0=0.01`, 50 épocas, `imgsz=640`, `batch=16` y semilla 42, en Colab T4 ([`src/project/finetune.py`](src/project/finetune.py)). La viabilidad del CP1 se mantiene: 1,099 imágenes de entrenamiento caben con holgura en una T4.
 
 ---

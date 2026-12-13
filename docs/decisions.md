@@ -10,5 +10,5 @@
 | 2026-12-12 | Línea base COCO evaluada traduciendo sus clases a las del proyecto | Evaluar con las 80 clases de COCO | La comparación con el modelo ajustado debe usar las mismas clases, imágenes y métrica |
 | 2026-12-12 | Optimizador SGD fijo en el ajuste fino | `optimizer=auto` | Con `auto`, Ultralytics ignora `lr0`; así los hiperparámetros registrados son los usados |
 | 2026-12-12 | RAG BM25 sobre el compendio normativo (24 fragmentos) | Embeddings + FAISS | Corpus pequeño; BM25 es la línea base del RAG y no requiere GPU |
-| 2026-12-12 | No versionar las fotos de referencia | Subirlas a `data/` | Son fotos de medios, sin licencia de redistribución, y el repo es público |
+| 2026-12-13 | Incluir 31 fotos propias en `data/sample/fotos_prueba/` (≤ 1280 px) y excluir 5 con textos o logos de terceros | No versionar ninguna foto | Sirven como evidencia y prueba cualitativa; pesan 3.8 MB en total |
 | 2026-12-12 | Modo de respaldo con plantilla si no hay LLM | Fallar sin LLM | La demo y la CI funcionan sin servidor LLM |
