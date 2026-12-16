@@ -9,7 +9,7 @@
 | **Docente** | Dr. Marcondes Ricarte · Especialización en Ciencia de Datos · UPeU · 2026–2027 |
 | **Cliente** | Unidad de gestión ambiental de un desembarcadero pesquero (escenario de diseño ficticio, salvo que se consiga un usuario real) |
 | **Modalidad** | Multimodal: visión computacional (YOLOv8n ajustado) + LLM con RAG normativo y agente |
-| **Estado** | CP1 ◐ (artículo pendiente de validación) · CP2 ◐ (datos listos; métrica de línea base pendiente) · Artículo ☐ · CP3 ☐ · CP4 ◐ (esqueleto) · Final ☐ |
+| **Estado** | CP1 ◐ (artículo pendiente de validación) · CP2 ☑ (PR #1 en revisión) · CP3 ◐ (modelo entrenado; falta análisis de errores) · Artículo ☐ · CP4 ◐ (esqueleto) · Final ☐ |
 
 ---
 
@@ -77,11 +77,12 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 | Componente | Modelo | Métricas | Resultado |
 |---|---|---|---|
-| Detector | YOLOv8n preentrenado en COCO (zero-shot) | AP@0.5 por clase, mAP@0.5 y AP@0.5 sin distinguir clase, en la prueba agrupada (212 imágenes) | *pendiente: ejecutar el notebook* |
+| Detector | YOLOv8n preentrenado en COCO (zero-shot) | AP@0.5 por clase, mAP@0.5 y AP@0.5 sin distinguir clase, en la prueba agrupada (212 imágenes, 483 objetos) | **mAP@0.5 = 0.031 · AP@0.5 sin clase = 0.087** (medido, E01) |
 | Recuperador RAG | BM25 sobre 24 fragmentos, k=5 | acierto@1 / acierto@5 / MRR (8 preguntas) | **0.750 / 0.875 / 0.812** (medido, E00) |
 
 - **Cómo se compara:** COCO no tiene la clase "residuo". Sus clases se traducen a las del proyecto (`bottle → botella_plastico`; `cup`, `bowl` y `wine glass → envase_rigido`; `handbag`, `backpack` y `suitcase → bolsa_plastico`) y el resto (personas, botes, aves) se descarta. La misma función, `evaluate_on_split` en [`src/project/evaluation.py`](src/project/evaluation.py), evaluará el modelo ajustado en el CP3, con las mismas imágenes y la misma métrica.
 - **Cómo reproducirlo:** [`notebooks/costa_limpia_colab.ipynb`](notebooks/costa_limpia_colab.ipynb) en Google Colab (pasos 1–4) descarga TACO, convierte, particiona y evalúa.
+- **Lectura:** la línea base solo reconoce algo en las clases que tienen equivalente en COCO: `botella_plastico` (AP 0.123) y `envase_rigido` (0.056). En fragmentos plásticos, redes y otros residuos obtiene 0.
 - **Observación cualitativa:** con umbral 0.25, en [`litoral_24.jpg`](data/sample/fotos_prueba/litoral_24.jpg), con decenas de botellas en la orilla, el modelo COCO no detectó **ningún residuo**. En [`muelle_02.jpg`](data/sample/fotos_prueba/muelle_02.jpg) solo detectó 7 "personas" y 1 "bote". Esto justifica el ajuste fino.
 - **Preparación del ajuste (CP3):** ajuste fino completo de YOLOv8n (~3.2 M parámetros) con SGD, `lr0=0.01`, 50 épocas, `imgsz=640`, `batch=16` y semilla 42, en Colab T4 ([`src/project/finetune.py`](src/project/finetune.py)). La viabilidad del CP1 se mantiene: 1,099 imágenes de entrenamiento caben con holgura en una T4.
 
@@ -89,15 +90,39 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 ## 5. Mejora sobre la línea base (CP3)
 
-- **Mejora prevista:** ajuste fino completo de **YOLOv8n** (`epochs=50`, `imgsz=640`, `batch=16`, `lr0=0.01`, `seed=42`) en Google Colab (T4), con [`src/project/finetune.py`](src/project/finetune.py). Plan alternativo: congelar el *backbone* o usar un subconjunto de datos.
+- **Mejora aplicada:** ajuste fino completo de **YOLOv8n** sobre TACO con las 8 clases del proyecto. Configuración: SGD, `lr0=0.01`, hasta 50 épocas con paciencia 15, `imgsz=640`, `batch=16` y semilla 42, en Google Colab (T4), con [`src/project/finetune.py`](src/project/finetune.py).
+- **Evaluación:** mismas 212 imágenes de prueba (lotes 5 y 14), misma función y misma métrica que la línea base. Los resultados están en [`results/`](results/).
 
-| Modelo | mAP@0.5 | mAP@0.5:0.95 | Δ vs. línea base |
-|---|---|---|---|
-| Línea base: YOLOv8n COCO | *pendiente* | *pendiente* | — |
-| YOLOv8n ajustado (v1) | *pendiente* | *pendiente* | *pendiente* |
-| YOLOv8n ajustado: fotos locales | *pendiente* | *pendiente* | *pendiente* |
+| Clase | Objetos en prueba | Línea base (COCO) | YOLOv8n ajustado | Δ |
+|---|---|---|---|---|
+| `botella_plastico` | 28 | 0.123 | 0.224 | +0.101 |
+| `bolsa_plastico` | 70 | 0.007 | 0.191 | +0.185 |
+| `envase_rigido` | 157 | 0.056 | 0.264 | +0.209 |
+| `fragmento_plastico` | 64 | 0.000 | 0.217 | +0.217 |
+| `red_cabo_pesca` | 4 | 0.000 | 0.000 | +0.000 |
+| `otro_residuo` | 160 | 0.000 | 0.041 | +0.041 |
+| **mAP@0.5** | 483 | **0.031** | **0.156** | **+0.125** (×5.1) |
+| **AP@0.5 sin distinguir clase** | 483 | **0.087** | **0.433** | **+0.346** (×5.0) |
 
-La tabla por clase se genera automáticamente en `results/comparison.md` (paso 6 del notebook).
+*AP@0.5 por clase calculado con [`evaluate_on_split`](src/project/evaluation.py); `neumatico` y `madera` no tienen objetos en TACO y no se evalúan.*
+
+**Lectura de los resultados:**
+- **El ajuste mejora todas las clases que tienen datos.** Las mayores ganancias están en `fragmento_plastico` (+0.217) y `envase_rigido` (+0.209), que COCO no sabía reconocer.
+- **Como detector de "hay residuo aquí", el modelo funciona razonablemente:** AP@0.5 sin clase de 0.433. Distinguir el *tipo* de residuo es más difícil (mAP@0.5 de 0.156): por ejemplo, a veces llama `bolsa_plastico` a botellas transparentes.
+- **`red_cabo_pesca` sigue en 0:** solo hay 25 ejemplos para entrenar y 4 para probar. **`otro_residuo` es muy bajo** (0.041), porque mezcla objetos muy distintos (papel, colillas, metal).
+
+**Prueba cualitativa con fotos propias** (izquierda: línea base COCO; derecha: ajustado):
+
+| Escenario | Resultado |
+|---|---|
+| Litoral ([`litoral_24`](docs/figures/litoral_24_comparacion.jpg)) | La línea base no detecta nada; el ajustado identifica muchas de las botellas de la orilla |
+| Agua, residuos dispersos ([`agua_32`](docs/figures/agua_32_comparacion.jpg)) | La línea base no detecta nada; el ajustado encuentra varias botellas flotantes, aunque a algunas las llama `bolsa_plastico` |
+| Agua, alta densidad ([`agua_31`](docs/figures/agua_31_comparacion.jpg)) | Ninguno detecta los residuos (la línea base solo ve un "ave"): **cambio de dominio**, porque TACO casi no tiene residuos flotando |
+| Muelle ([`muelle_02`](docs/figures/muelle_02_comparacion.jpg)) | La línea base ve 7 "personas" y 1 "bote"; el ajustado ya no da falsos positivos, pero no ve los neumáticos ni las redes, clases sin datos en TACO |
+
+![Línea base vs. ajustado en litoral](docs/figures/litoral_24_comparacion.jpg)
+
+**Siguiente mejora (CP3/CP4):** agregar SeaClear (agua y artes de pesca) y fotos locales anotadas, que cubren justo las debilidades detectadas: residuos flotantes, redes, cabos y neumáticos.
 
 ---
 
