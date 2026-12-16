@@ -17,11 +17,11 @@ data/raw/<fuente>/<escena_o_sesion>/imagen.jpg   # imágenes
 data/raw/<fuente>/<escena_o_sesion>/imagen.txt   # etiquetas YOLO
 ```
 
-**Preparación** (o todo junto en `notebooks/cp2_datos_linea_base.ipynb`):
+**Preparación** (o todo junto en `notebooks/costa_limpia_colab.ipynb`):
 
 ```bash
 git clone --depth 1 https://github.com/pedropro/TACO.git
-python TACO/download.py --dataset_path TACO/data/annotations.json
+PYTHONPATH=src python -m project.download_taco --taco-dir TACO/data   # descarga en paralelo
 PYTHONPATH=src python -m project.prepare_taco --taco-dir TACO/data   # → data/raw/taco/<batch>/
 PYTHONPATH=src python -m project.data                              # → data/processed/data.yaml y split_summary.json
 ```

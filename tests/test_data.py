@@ -62,3 +62,14 @@ def test_detection_map50():
     assert result["ap50_per_class"] == {"bolsa_plastico": 0.0, "botella_plastico": 1.0}
     assert result["map50"] == 0.5
     assert result["ap50_class_agnostic"] == 1.0
+
+
+def test_comparison_table():
+    from project.results import comparison_table
+
+    base = {"ap50_per_class": {"botella_plastico": 0.1}, "map50": 0.1, "ap50_class_agnostic": 0.2,
+            "n_ground_truth": {"botella_plastico": 10}}
+    ft = {"ap50_per_class": {"botella_plastico": 0.5}, "map50": 0.5, "ap50_class_agnostic": 0.6,
+          "n_ground_truth": {"botella_plastico": 10}}
+    table = comparison_table(base, ft)
+    assert "+0.400" in table and "`botella_plastico` | 10" in table

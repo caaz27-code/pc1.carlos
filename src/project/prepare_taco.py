@@ -120,12 +120,14 @@ def class_statistics(images, anns_by_image, cat_to_class) -> dict:
 
 
 # --- Fase 2 y 3: imágenes y etiquetas ----------------------------------------
-def save_aligned_image(src: Path, dst: Path, width: int, height: int) -> None:
-    """Copia la imagen dejando sus píxeles alineados con la anotación.
+def save_aligned_image(src: Path, dst: Path, width: int, height: int, max_side: int = 1280) -> None:
+    """Copia la imagen alineada con su anotación y reducida a ``max_side`` píxeles.
 
-    Si el tamaño guardado coincide con la anotación, se elimina la etiqueta EXIF de
-    orientación (para que Ultralytics no la rote); si coincide con el tamaño
-    transpuesto, se aplica la rotación EXIF.
+    Si la proporción guardada coincide con la de la anotación, se conservan los
+    píxeles tal cual; si coincide con la proporción transpuesta, se aplica la
+    rotación EXIF. Siempre se guarda sin EXIF para que Ultralytics no vuelva a
+    rotarla. Las etiquetas YOLO están normalizadas, así que reducir el tamaño
+    no las altera.
 
     Parameters
     ----------
@@ -133,16 +135,35 @@ def save_aligned_image(src: Path, dst: Path, width: int, height: int) -> None:
         Imagen de origen y destino.
     width, height : int
         Tamaño según la anotación.
+    max_side : int, optional
+        Lado mayor máximo de la imagen guardada.
     """
     from PIL import Image, ImageOps
 
     with Image.open(src) as img:
-        if img.size != (width, height) and img.size[::-1] == (width, height):
+        w, h = img.size
+        same = abs(w / h - width / height) < 0.02
+        transposed = abs(h / w - width / height) < 0.02
+        if not same and transposed:
             img = ImageOps.exif_transpose(img)
-        img.convert("RGB").save(dst, quality=95)  # se guarda sin EXIF
+        img = img.convert("RGB")
+        img.thumbnail((max_side, max_side))
+        img.save(dst, quality=92)
 
 
-def convert(taco_dir: Path, out_dir: Path = config.RAW_DIR / "taco") -> dict:
+def _convert_one(args) -> bool:
+    """Convierte una imagen y su etiqueta (para ejecutar en paralelo)."""
+    src, dst, width, height, lines = args
+    if not src.exists():
+        return False
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    if not dst.with_suffix(".jpg").exists():
+        save_aligned_image(src, dst.with_suffix(".jpg"), width, height)
+    dst.with_suffix(".txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    return True
+
+
+def convert(taco_dir: Path, out_dir: Path = config.RAW_DIR / "taco", workers: int = 8) -> dict:
     """Convierte TACO completo a la estructura ``data/raw/taco/<batch>/``.
 
     Parameters
@@ -151,26 +172,25 @@ def convert(taco_dir: Path, out_dir: Path = config.RAW_DIR / "taco") -> dict:
         Carpeta ``data`` del repositorio TACO (con ``annotations.json`` e imágenes).
     out_dir : pathlib.Path, optional
         Carpeta de salida.
+    workers : int, optional
+        Hilos para convertir imágenes en paralelo.
 
     Returns
     -------
     dict
         Estadísticas de :func:`class_statistics` más ``missing_images``.
     """
+    from concurrent.futures import ThreadPoolExecutor
+
     taco_dir, out_dir = Path(taco_dir), Path(out_dir)
     images, anns_by_image, cat_to_class = load_taco(taco_dir / "annotations.json")
-    missing = 0
-    for img in images:
-        src = taco_dir / img["file_name"]
-        if not src.exists():
-            missing += 1
-            continue
-        dst = out_dir / img["file_name"]
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        save_aligned_image(src, dst.with_suffix(".jpg"), img["width"], img["height"])
-        lines = yolo_lines(anns_by_image.get(img["id"], []), cat_to_class, img["width"], img["height"])
-        dst.with_suffix(".txt").write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
-    stats = {**class_statistics(images, anns_by_image, cat_to_class), "missing_images": missing}
+    jobs = [(taco_dir / img["file_name"], out_dir / img["file_name"], img["width"], img["height"],
+             yolo_lines(anns_by_image.get(img["id"], []), cat_to_class, img["width"], img["height"]))
+            for img in images]
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        done = list(pool.map(_convert_one, jobs))
+    stats = {**class_statistics(images, anns_by_image, cat_to_class), "missing_images": done.count(False)}
+    out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "stats.json").write_text(json.dumps(stats, indent=2, ensure_ascii=False), encoding="utf-8")
     return stats
 

@@ -81,7 +81,7 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 | Recuperador RAG | BM25 sobre 24 fragmentos, k=5 | acierto@1 / acierto@5 / MRR (8 preguntas) | **0.750 / 0.875 / 0.812** (medido, E00) |
 
 - **Cómo se compara:** COCO no tiene la clase "residuo". Sus clases se traducen a las del proyecto (`bottle → botella_plastico`; `cup`, `bowl` y `wine glass → envase_rigido`; `handbag`, `backpack` y `suitcase → bolsa_plastico`) y el resto (personas, botes, aves) se descarta. La misma función, `evaluate_on_split` en [`src/project/evaluation.py`](src/project/evaluation.py), evaluará el modelo ajustado en el CP3, con las mismas imágenes y la misma métrica.
-- **Cómo reproducirlo:** [`notebooks/cp2_datos_linea_base.ipynb`](notebooks/cp2_datos_linea_base.ipynb) en Google Colab descarga TACO, convierte, particiona y evalúa.
+- **Cómo reproducirlo:** [`notebooks/costa_limpia_colab.ipynb`](notebooks/costa_limpia_colab.ipynb) en Google Colab (pasos 1–4) descarga TACO, convierte, particiona y evalúa.
 - **Observación cualitativa:** con umbral 0.25, en [`litoral_24.jpg`](data/sample/fotos_prueba/litoral_24.jpg), con decenas de botellas en la orilla, el modelo COCO no detectó **ningún residuo**. En [`muelle_02.jpg`](data/sample/fotos_prueba/muelle_02.jpg) solo detectó 7 "personas" y 1 "bote". Esto justifica el ajuste fino.
 - **Preparación del ajuste (CP3):** ajuste fino completo de YOLOv8n (~3.2 M parámetros) con SGD, `lr0=0.01`, 50 épocas, `imgsz=640`, `batch=16` y semilla 42, en Colab T4 ([`src/project/finetune.py`](src/project/finetune.py)). La viabilidad del CP1 se mantiene: 1,099 imágenes de entrenamiento caben con holgura en una T4.
 
@@ -96,6 +96,8 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 | Línea base: YOLOv8n COCO | *pendiente* | *pendiente* | — |
 | YOLOv8n ajustado (v1) | *pendiente* | *pendiente* | *pendiente* |
 | YOLOv8n ajustado: fotos locales | *pendiente* | *pendiente* | *pendiente* |
+
+La tabla por clase se genera automáticamente en `results/comparison.md` (paso 6 del notebook).
 
 ---
 
@@ -138,6 +140,25 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 ## 8. Cómo ejecutar
 
+### Opción A: todo en Google Colab (recomendada, con GPU)
+
+[![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/caaz27-code/pc1.carlos/blob/caaz27-code-patch-2/notebooks/costa_limpia_colab.ipynb)
+
+Activa la **GPU T4** y elige *Entorno de ejecución → Ejecutar todo*. El notebook [`notebooks/costa_limpia_colab.ipynb`](notebooks/costa_limpia_colab.ipynb) hace todo, de principio a fin:
+
+1. Descarga TACO.
+2. Convierte a YOLO y particiona sin fuga.
+3. Evalúa la línea base (CP2).
+4. Hace el ajuste fino (CP3) y lo compara con la línea base.
+5. Prueba el modelo con las fotos propias.
+6. Guarda los pesos en Drive.
+7. Instala el LLM (opcional).
+8. Lanza la app con enlace público.
+
+Toma ~1–1.5 h con 50 épocas. Al final descarga `resultados_costa_limpia.zip`, con las métricas, la tabla comparativa y el registro de modelos actualizado.
+
+### Opción B: local
+
 ```bash
 python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
@@ -145,10 +166,12 @@ cp .env.example .env                                # completar las variables (n
 python -m pytest                                    # pruebas: datos, RAG, agente y seguridad
 python eval/rag_eval.py                             # evaluación del recuperador
 python eval/security_tests.py                       # batería de prompt injection
-git clone --depth 1 https://github.com/pedropro/TACO.git && python TACO/download.py --dataset_path TACO/data/annotations.json
+git clone --depth 1 https://github.com/pedropro/TACO.git
+PYTHONPATH=src python -m project.download_taco --taco-dir TACO/data   # descarga en paralelo
 PYTHONPATH=src python -m project.prepare_taco --taco-dir TACO/data   # TACO → YOLO (8 clases)
 PYTHONPATH=src python -m project.data               # partición sin fuga → data/processed/data.yaml
 PYTHONPATH=src python -m project.finetune --data data/processed/data.yaml   # ajuste fino (GPU)
+PYTHONPATH=src python -m project.results           # tabla línea base vs. ajustado (tras evaluar ambos)
 python app/app.py                                   # demo web (YOLOv8 + RAG)
 ```
 

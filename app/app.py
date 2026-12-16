@@ -4,6 +4,7 @@ Ejecutar desde la raíz del repositorio::
 
     python app/app.py
 """
+import os
 import sys
 from pathlib import Path
 
@@ -75,4 +76,5 @@ with gr.Blocks(title="Costa Limpia AI") as demo:
                   [image_out, summary_out, report_out, alerts_out])
 
 if __name__ == "__main__":
-    demo.launch()
+    # En Colab: GRADIO_SHARE=1 crea un enlace público temporal.
+    demo.launch(share=os.getenv("GRADIO_SHARE") == "1")

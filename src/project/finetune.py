@@ -40,8 +40,8 @@ def train(data_yaml: str, base_weights: str = config.YOLO_BASE_WEIGHTS, project:
 
     params = {**DEFAULTS, **overrides}
     model = YOLO(base_weights)
-    results = model.train(data=data_yaml, project=project, name=name, seed=config.SEED, **params)
-    return str(results.save_dir / "weights" / "best.pt")
+    model.train(data=data_yaml, project=project, name=name, seed=config.SEED, exist_ok=True, **params)
+    return str(model.trainer.best)
 
 
 def main() -> None:
