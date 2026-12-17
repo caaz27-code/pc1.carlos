@@ -1,0 +1,4 @@
+id,fecha,sector,escenario,total_detecciones,botella_plastico,bolsa_plastico,envase_rigido,fragmento_plastico,red_cabo_pesca,neumatico,madera,otro_residuo,confianza_media,observaciones
+EJEMPLO-001,2026-12-01,Muelle artesanal - sector A,muelle,12,4,3,1,2,2,0,0,0,0.61,Registro ficticio de ejemplo
+EJEMPLO-002,2026-12-01,Playa adyacente - sector B,litoral,25,6,5,2,7,1,1,3,0,0.55,Registro ficticio de ejemplo
+EJEMPLO-003,2026-12-02,Dársena - sector C,agua,8,3,2,0,3,0,0,0,0,0.48,Registro ficticio de ejemplo
