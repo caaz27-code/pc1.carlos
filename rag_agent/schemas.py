@@ -68,4 +68,6 @@ class InspectionReport(BaseModel):
     modo_llm: str
     requiere_validacion_humana: bool = True
     traza: List[Dict[str, str]] = Field(default_factory=list)
+    latencia_ms: Dict[str, float] = Field(default_factory=dict)
+    recuperacion: str = "bm25"
     error: Optional[str] = None

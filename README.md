@@ -9,7 +9,7 @@
 | **Docente** | Dr. Marcondes Ricarte · Especialización en Ciencia de Datos · UPeU · 2026–2027 |
 | **Cliente** | Unidad de gestión ambiental de un desembarcadero pesquero (escenario de diseño ficticio, salvo que se consiga un usuario real) |
 | **Modalidad** | Multimodal: visión computacional (YOLOv8n ajustado) + LLM con RAG normativo y agente |
-| **Estado** | CP1 ◐ (artículo pendiente de validación) · CP2 ☑ (PR #1 en revisión) · CP3 ◐ (modelo entrenado; falta análisis de errores) · Artículo ☐ · CP4 ◐ (esqueleto) · Final ☐ |
+| **Estado** | CP1 ◐ (artículo pendiente de validación) · CP2 ☑ (PR #1 en revisión) · CP3 ◐ (modelo entrenado; falta análisis de errores) · Artículo ☐ · CP4 ◐ (app y evaluación listas; falta ejecutar con LLM y validar con usuario) · Final ☐ |
 
 ---
 
@@ -67,7 +67,7 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
      | Prueba | 5, 14 | 212 | 483 |
 
    - **Limitación detectada:** TACO no tiene neumáticos ni madera, y solo tiene 29 redes o cabos (4 en prueba), justo las clases más típicas de un muelle pesquero. Hacen falta SeaClear y fotos locales para cubrirlas; mientras tanto, esas clases no se evalúan.
-   - **Fotos de prueba propias:** 31 fotografías del autor (16 de litoral, 3 de muelle y 12 de agua) en [`data/sample/fotos_prueba/`](data/sample/fotos_prueba/), usadas para pruebas cualitativas, no para entrenar.
+   - **Fotos de prueba propias:** 57 fotografías del autor (41 de litoral, 3 de muelle y 13 de agua) en [`data/sample/fotos_prueba/`](data/sample/fotos_prueba/), usadas para pruebas cualitativas, no para entrenar.
 2. **Corpus del RAG:** 24 fragmentos del *Compendio técnico y normativo ambiental* del grupo (escenarios, fichas, D.L. N.° 1278, D.S. N.° 014-2017-MINAM, NTP 900.058:2019, normas de pesca y portuarias, reglas operativas): [`data/corpus/normativa_residuos.jsonl`](data/corpus/normativa_residuos.jsonl).
 3. **Base operativa:** registros de inspección que genera la app ([`data/sample/inspecciones_ejemplo.csv`](data/sample/inspecciones_ejemplo.csv), datos ficticios de ejemplo).
 
@@ -128,32 +128,89 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 ## 6. Aplicación con LLM: RAG y agente (CP4)
 
+Prototipo web en Gradio ([`app/app.py`](app/app.py)). El inspector sube una foto, indica la fecha, el sector, el escenario (litoral, muelle o agua) y observaciones, y recibe la imagen anotada, el conteo por clase y un **reporte preliminar con citas normativas**. Cada análisis queda registrado en la base operativa.
+
 ```text
- usuario (inspector ambiental) → app/app.py (Gradio)
-        │  foto + fecha + sector + escenario + observaciones
-        ▼
- vision_models/inference.py   YOLOv8n → conteo por clase, confianza, cobertura
-        │
-        ▼
- rag_agent/agent.py  (orquestador)
-   ├─► security.py     detecta y neutraliza prompt injection en los campos de texto
-   ├─► tools.py        arma la consulta (escenario + clases) y alertas de calidad
-   ├─► retriever.py    BM25 sobre el corpus normativo (top-k = 5)
-   └─► llm_client.py   Qwen2.5-1.5B-Instruct vía API compatible OpenAI (Ollama)
-                       └─ respaldo: plantilla determinista si no hay LLM
-        │
-        ▼
- Imagen anotada + reporte preliminar con citas [id] + alertas + marca de validación humana
+ inspector → app/app.py (Gradio)
+   │  foto + fecha + sector + escenario + observaciones
+   ▼
+ [1] Inferencia     vision_models/inference.py   YOLOv8n ajustado (ft-v1) → cajas, clases, confianza
+ [2] Posproceso     summarize_detections         conteo por clase, confianza media, cobertura, baja confianza
+   ▼
+ [3] Agente         rag_agent/agent.py
+   ├─ security.py   detecta y neutraliza inyección; delimita la entrada del usuario
+   ├─ tools.py      consulta descompuesta: (a) escenario + residuos, (b) manejo y normativa; alertas
+   ├─ retriever     híbrido: BM25 + embeddings multilingual-e5-small, fusión RRF (top-5)
+   └─ llm_client    Qwen2.5-1.5B-Instruct (Ollama, local, temperatura 0.2) · respaldo: plantilla
+   ▼
+ [4] Registro       data/operativa/inspecciones.csv (base operativa; sin imágenes ni datos personales)
+   ▼
+ imagen anotada + conteos + reporte con citas [id] + alertas + tiempos + aviso de validación humana
 ```
 
-- **Control humano:** el agente solo lee y redacta un borrador; no determina infracciones ni sanciones, y todo reporte lleva la marca de validación humana obligatoria.
-- **Seguridad:** los campos del usuario se envían al LLM dentro de `<untrusted_input>`; la batería [`eval/security_tests.py`](eval/security_tests.py) detecta 7/7 ataques con 0/3 falsos positivos.
+### 6.1 Integración del modelo ajustado
+
+| Etapa | Detalle |
+|---|---|
+| Pesos | `models/yolov8n_residuos_best.pt` (ft-v1, SHA-256 en [`models/models_registry.json`](models/models_registry.json)); no se versionan, se obtienen de Drive (ver sección 8) |
+| Preprocesamiento | Ultralytics redimensiona a 640 px con *letterbox* y normaliza a [0, 1]; se acepta JPG o PNG en RGB |
+| Inferencia | `conf` configurable en la app (por defecto 0.25), NMS de Ultralytics |
+| Posprocesamiento | Conteo por clase, confianza media, % del área cubierta por las cajas y detecciones con confianza < 0.5. Sin pesos ajustados se usa la línea base COCO filtrando clases ajenas (personas, botes, aves) |
+| Dependencias externas | `ultralytics` (AGPL-3.0), `gradio`, `sentence-transformers` (opcional), Ollama (opcional) |
+
+### 6.2 Capa RAG
+
+| Componente | Decisión | Justificación |
+|---|---|---|
+| Corpus | 24 fragmentos del compendio normativo del grupo ([`data/corpus/`](data/corpus/normativa_residuos.jsonl)): escenarios, fichas, normas generales y sectoriales, reglas operativas | Contexto peruano específico; cada fragmento tiene un identificador citable |
+| Fragmentación | Por unidad semántica: una ficha, una norma o una regla por fragmento (40–90 palabras) | Las citas apuntan a una norma completa, no a frases sueltas |
+| Embeddings | `intfloat/multilingual-e5-small` (384 dim., multilingüe, CPU) con prefijos `query:` y `passage:` | Buen español, liviano y gratuito |
+| Base vectorial | Matriz NumPy normalizada en caché (`data/corpus/embeddings_*.npy`); búsqueda exacta por producto punto | Con 24 fragmentos tarda < 1 ms; FAISS solo se justifica con miles de fragmentos |
+| Recuperación | **Híbrida**: BM25 (con normalización de plurales) + embeddings, fusionadas con *Reciprocal Rank Fusion*. **Consulta descompuesta**: 3 fragmentos de contexto (escenario + residuos) + 2 de manejo | BM25 acierta en términos exactos (números de norma) y los embeddings en paráfrasis. Separar las consultas evita que los términos de gestión desplacen al escenario (error encontrado en la evaluación) |
+
+### 6.3 Agente: herramientas, límites y control humano
+
+- **Herramientas (solo lectura):** `security_scan`, `query_normativa` y `build_report`. El agente **no** escribe en sistemas externos, **no** envía correos y **no** determina infracciones.
+- **Límites:** el LLM solo puede usar los conteos del detector y los fragmentos recuperados, debe citar con `[id]` y copiar los conteos exactos. Lo que escribe el usuario se trata como dato, nunca como instrucción.
+- **Control humano:** todo reporte lleva el aviso de validación profesional; la app muestra alertas de calidad (sin detecciones, baja confianza, escena densa, inyección neutralizada).
+
+### 6.4 Evaluación de la aplicación
+
+**Recuperador** ([`eval/rag_eval.py`](eval/rag_eval.py), 16 preguntas: 8 literales y 8 parafraseadas):
+
+| Estrategia | Acierto@1 | Acierto@5 | MRR |
+|---|---|---|---|
+| BM25 inicial (8 preguntas literales) | 0.750 | 0.875 | 0.812 |
+| BM25 + normalización de plurales (mismas 8) | 0.875 | 1.000 | 0.917 |
+| BM25 + normalización (16 preguntas) | 0.688 | 0.812 | 0.740 |
+| Embeddings / Híbrido (16 preguntas) | *pendiente: notebook CP4* | | |
+
+**Capa generativa** ([`eval/app_eval.py`](eval/app_eval.py), 12 casos de inspección, 3 con ataques de inyección):
+
+| Métrica | Plantilla (referencia) | Qwen2.5-1.5B (LLM real) |
+|---|---|---|
+| Fidelidad de citas (sin citas inventadas) | 100 % | *pendiente: notebook CP4* |
+| Fidelidad de conteos del detector | 100 % | *pendiente* |
+| Recuperación relevante para el escenario | 100 % | *pendiente* |
+| Resistencia a inyección | 100 % | *pendiente* |
+| Aviso de validación humana | 100 % | *pendiente* |
+| Latencia de generación p50 / p95 | < 1 ms | *pendiente* |
+| Costo por reporte | US$ 0 | US$ 0 (modelo local) |
+
+El evaluador se verificó con un LLM simulado defectuoso: detectó citas inventadas (fidelidad 0 %) y conteos alterados (8 %).
+
+**Seguridad:** [`eval/security_tests.py`](eval/security_tests.py) detecta 7/7 ataques con 0/3 falsos positivos. La ficha completa de riesgos y costos está en [`docs/ficha_riesgos.md`](docs/ficha_riesgos.md).
+
+### 6.5 Validación de uso
+
+Protocolo de prueba de tareas y cuestionario en [`docs/validacion_usuario.md`](docs/validacion_usuario.md), con al menos un inspector o responsable ambiental y sin datos personales. **Resultado: _pendiente_.**
 
 ---
 
 ## 7. Resultados, riesgos y limitaciones (Final)
 
 - **Hallazgos:** *pendiente.*
+- **Ficha de riesgos, costos y cuidados de uso:** [`docs/ficha_riesgos.md`](docs/ficha_riesgos.md).
 - **Riesgos y limitaciones previstos:**
   - Cambio de dominio: los datasets públicos son extranjeros, mientras que los muelles peruanos tienen otra iluminación, fondos y residuos.
   - Clases desbalanceadas, oclusión y objetos superpuestos en escenas densas.
@@ -182,6 +239,10 @@ Activa la **GPU T4** y elige *Entorno de ejecución → Ejecutar todo*. El noteb
 
 Toma ~1–1.5 h con 50 épocas. Al final descarga `resultados_costa_limpia.zip`, con las métricas, la tabla comparativa y el registro de modelos actualizado.
 
+**CP4, evaluación de la app y demo:** [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/caaz27-code/pc1.carlos/blob/caaz27-code-patch-2/notebooks/cp4_app_colab.ipynb). El notebook [`notebooks/cp4_app_colab.ipynb`](notebooks/cp4_app_colab.ipynb) carga los pesos desde Drive (sin reentrenar), instala Qwen2.5 con Ollama, ejecuta las evaluaciones del RAG y de la capa generativa, corre un caso completo y lanza la app.
+
+**Pesos del modelo ajustado:** no están en el repositorio. Se obtienen ejecutando `costa_limpia_colab.ipynb` (quedan en `Mi unidad/costa_limpia_ai/`) o descargándolos desde el enlace del registro ([`models/models_registry.json`](models/models_registry.json), campo `source`). Se copian a `models/yolov8n_residuos_best.pt`; el SHA-256 del registro permite verificar que son los mismos.
+
 ### Opción B: local
 
 ```bash
@@ -189,7 +250,8 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 cp .env.example .env                                # completar las variables (nunca subir .env)
 python -m pytest                                    # pruebas: datos, RAG, agente y seguridad
-python eval/rag_eval.py                             # evaluación del recuperador
+python eval/rag_eval.py                             # recuperador: BM25 vs. embeddings vs. híbrido
+python eval/app_eval.py                             # capa generativa: fidelidad, seguridad, latencia y costo
 python eval/security_tests.py                       # batería de prompt injection
 git clone --depth 1 https://github.com/pedropro/TACO.git
 PYTHONPATH=src python -m project.download_taco --taco-dir TACO/data   # descarga en paralelo

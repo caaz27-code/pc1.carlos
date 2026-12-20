@@ -12,3 +12,9 @@
 | 2026-12-12 | RAG BM25 sobre el compendio normativo (24 fragmentos) | Embeddings + FAISS | Corpus pequeño; BM25 es la línea base del RAG y no requiere GPU |
 | 2026-12-13 | Incluir 31 fotos propias en `data/sample/fotos_prueba/` (≤ 1280 px) y excluir 5 con textos o logos de terceros | No versionar ninguna foto | Sirven como evidencia y prueba cualitativa; pesan 3.8 MB en total |
 | 2026-12-12 | Modo de respaldo con plantilla si no hay LLM | Fallar sin LLM | La demo y la CI funcionan sin servidor LLM |
+| 2026-12-16 | RAG híbrido: BM25 + embeddings `multilingual-e5-small` con fusión RRF | Solo BM25; solo embeddings | BM25 acierta en números de norma y los embeddings en paráfrasis; RRF no necesita calibrar puntajes |
+| 2026-12-16 | Base vectorial en NumPy (búsqueda exacta) en vez de FAISS | FAISS, Chroma | 24 fragmentos: la búsqueda exacta tarda < 1 ms y no agrega dependencias |
+| 2026-12-16 | Consulta descompuesta (contexto + manejo) | Consulta única | Con una sola consulta, los términos de gestión desplazaban al fragmento del escenario (caso muelle con botellas) |
+| 2026-12-16 | Normalización de plurales en BM25 | Sin normalizar; *stemmer* completo (Snowball) | "muelle" no coincidía con "muelles"; la regla simple mejoró el MRR de 0.812 a 0.917 sin dependencias |
+| 2026-12-16 | Base operativa en CSV local, sin imágenes ni datos personales | Base de datos SQL; guardar imágenes | Suficiente para el prototipo y respeta la privacidad |
+| 2026-12-19 | Agregar 26 fotos propias más (total 57, 7.1 MB) y excluir 3 de la segunda tanda: 2 con logo o marca de agua de terceros y 1 con rótulos tipo evidencia | Subir las 29 | Evitar material con derechos de terceros o de casos en un repositorio público |

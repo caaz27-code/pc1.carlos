@@ -11,6 +11,6 @@ pyyaml>=6.0
 # Aplicación (CP4)
 gradio>=4.0
 
-# Opcionales para RAG con embeddings (descomentar en CP4 si se usan)
-# sentence-transformers
-# faiss-cpu
+# RAG con embeddings (CP4). Sin este paquete, el recuperador usa solo BM25.
+sentence-transformers>=2.6
+numpy>=1.24

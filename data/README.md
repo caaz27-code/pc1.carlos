@@ -31,7 +31,7 @@ PYTHONPATH=src python -m project.data                              # → data/pr
 
 ### Fotos de prueba propias
 
-`data/sample/fotos_prueba/`: 31 fotografías aportadas por el autor (16 de litoral, 3 de muelle y 12 de agua), redimensionadas a ≤ 1280 px. Se usan para **pruebas cualitativas** del detector y de la demo, no para entrenar, porque no tienen etiquetas. El detalle por archivo está en su [`README`](sample/fotos_prueba/README.md). Se excluyeron 5 imágenes que tenían textos o logos de terceros.
+`data/sample/fotos_prueba/`: 57 fotografías aportadas por el autor en dos tandas (41 de litoral, 3 de muelle y 13 de agua), redimensionadas a ≤ 1280 px. Se usan para **pruebas cualitativas** del detector y de la demo, no para entrenar, porque no tienen etiquetas. El detalle por archivo está en su [`README`](sample/fotos_prueba/README.md). Se excluyeron 8 imágenes: 7 con textos, logos o marcas de agua de terceros (p. ej., Shutterstock) y 1 con rótulos que parecían de evidencia.
 
 Para la prueba de dominio cuantitativa (CP3) se anotará un subconjunto con etiquetas YOLO, siguiendo la nota técnica de registro fotográfico del corpus: georreferencia, escala, vista panorámica y vista de detalle.
 

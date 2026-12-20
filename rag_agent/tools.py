@@ -26,24 +26,84 @@ SCENARIO_TERMS = {
 }
 
 _retriever = None
+_retriever_mode = None
+_requested_mode = None
 
 
-def get_retriever() -> BM25Retriever:
+def get_retriever(mode: str = None):
     """Crea (una sola vez) el recuperador sobre el corpus normativo.
+
+    Parameters
+    ----------
+    mode : {'hybrid', 'bm25', 'dense'}, optional
+        Estrategia. Por defecto se lee ``RETRIEVER`` del entorno (``hybrid``). Si
+        ``sentence-transformers`` o el modelo de embeddings no están disponibles,
+        se usa ``bm25`` y se informa en :func:`retriever_mode`.
 
     Returns
     -------
-    BM25Retriever
-        Recuperador listo para buscar.
+    object
+        Recuperador con método ``search(query, k)``.
     """
-    global _retriever
-    if _retriever is None:
-        _retriever = BM25Retriever(load_corpus(config.CORPUS_PATH))
+    import os
+
+    global _retriever, _retriever_mode, _requested_mode
+    mode = mode or os.getenv("RETRIEVER", "hybrid")
+    if _retriever is None or mode != _requested_mode:
+        _requested_mode = mode
+        chunks = load_corpus(config.CORPUS_PATH)
+        bm25 = BM25Retriever(chunks)
+        _retriever, _retriever_mode = bm25, "bm25"
+        if mode in ("hybrid", "dense"):
+            try:
+                from .embeddings import EmbeddingRetriever, HybridRetriever, SentenceTransformerEncoder
+
+                dense = EmbeddingRetriever(chunks, SentenceTransformerEncoder(
+                    os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")),
+                    cache_dir=config.CORPUS_PATH.parent)
+                _retriever = HybridRetriever(bm25, dense) if mode == "hybrid" else dense
+                _retriever_mode = mode
+            except Exception as exc:  # noqa: BLE001 - sin embeddings se usa BM25
+                print(f"[RAG] Embeddings no disponibles ({type(exc).__name__}); se usa BM25.")
     return _retriever
 
 
+def retriever_mode() -> str:
+    """Estrategia de recuperación activa (``hybrid``, ``dense`` o ``bm25``)."""
+    return _retriever_mode or "sin inicializar"
+
+
+MANAGEMENT_QUERY = "segregación recolección EO-RS valorización disposición final autorizada"
+
+
+def build_queries(summary: DetectionSummary, inspection: InspectionInput):
+    """Descompone la consulta del RAG en dos subconsultas.
+
+    1. **Contexto:** escenario + tipos de residuo detectados (¿qué se observa y por qué?).
+    2. **Manejo:** reglas de segregación, recolección, valorización y disposición.
+
+    Separarlas evita que los términos genéricos de gestión desplacen a los
+    fragmentos del escenario (problema observado con una sola consulta).
+
+    Parameters
+    ----------
+    summary : DetectionSummary
+        Conteos del detector.
+    inspection : InspectionInput
+        Datos del inspector.
+
+    Returns
+    -------
+    tuple of str
+        ``(consulta_contexto, consulta_manejo)``.
+    """
+    parts = [SCENARIO_TERMS[inspection.escenario]]
+    parts += [CLASS_QUERY_TERMS.get(c, c.replace("_", " ")) for c in summary.por_clase]
+    return " ".join(parts), MANAGEMENT_QUERY
+
+
 def build_query(summary: DetectionSummary, inspection: InspectionInput) -> str:
-    """Construye la consulta del RAG a partir de las detecciones y el escenario.
+    """Consulta única (contexto + manejo); se conserva para la evaluación comparativa.
 
     Parameters
     ----------
@@ -55,15 +115,41 @@ def build_query(summary: DetectionSummary, inspection: InspectionInput) -> str:
     Returns
     -------
     str
-        Consulta para el recuperador.
+        Consulta concatenada.
     """
-    parts = [SCENARIO_TERMS[inspection.escenario]]
-    parts += [CLASS_QUERY_TERMS.get(c, c.replace("_", " ")) for c in summary.por_clase]
-    parts.append("disposición final valorización segregación")
-    return " ".join(parts)
+    return " ".join(build_queries(summary, inspection))
 
 
-def query_normativa(query: str, k: int = 5):
+def retrieve_context(summary: DetectionSummary, inspection: InspectionInput, k: int = 5, mode: str = None):
+    """Recupera ``k`` fragmentos: ``k - 2`` de contexto y 2 de manejo, sin duplicados.
+
+    Parameters
+    ----------
+    summary : DetectionSummary
+        Conteos del detector.
+    inspection : InspectionInput
+        Datos del inspector.
+    k : int, optional
+        Total de fragmentos.
+    mode : {'hybrid', 'bm25', 'dense'}, optional
+        Estrategia de recuperación.
+
+    Returns
+    -------
+    list of NormativeChunk
+        Fragmentos de contexto seguidos de los de manejo.
+    """
+    context_q, management_q = build_queries(summary, inspection)
+    chunks, seen = [], set()
+    for query, n in ((context_q, max(1, k - 2)), (management_q, k)):
+        for chunk in query_normativa(query, k=k, mode=mode):
+            if chunk.id not in seen and len(chunks) < (max(1, k - 2) if query == context_q else k):
+                chunks.append(chunk)
+                seen.add(chunk.id)
+    return chunks
+
+
+def query_normativa(query: str, k: int = 5, mode: str = None):
     """Recupera fragmentos normativos para una consulta.
 
     Parameters
@@ -72,13 +158,15 @@ def query_normativa(query: str, k: int = 5):
         Consulta en lenguaje natural.
     k : int, optional
         Número de fragmentos.
+    mode : {'hybrid', 'bm25', 'dense'}, optional
+        Estrategia de recuperación (ver :func:`get_retriever`).
 
     Returns
     -------
     list of NormativeChunk
         Fragmentos recuperados.
     """
-    return get_retriever().search(query, k=k)
+    return get_retriever(mode).search(query, k=k)
 
 
 def quality_alerts(summary: DetectionSummary) -> list:

@@ -29,11 +29,38 @@ def tokenize(text: str):
     Returns
     -------
     list of str
-        Tokens normalizados.
+        Tokens normalizados (sin palabras vacías y con plurales reducidos).
     """
     text = unicodedata.normalize("NFKD", text.lower())
     text = "".join(ch for ch in text if not unicodedata.combining(ch))
-    return [t for t in re.findall(r"\w+", text) if t not in STOPWORDS]
+    return [stem(t) for t in re.findall(r"\w+", text) if t not in STOPWORDS]
+
+
+def stem(token: str) -> str:
+    """Normalización mínima de singular y plural en español.
+
+    Quita una ``-s`` final y luego una ``-e`` final, de modo que singular y
+    plural lleguen a la misma raíz: "muelle"/"muelles" → "muell",
+    "red"/"redes" → "red", "pesquero"/"pesqueros" → "pesquero". Los números y
+    los tokens de hasta 3 letras (siglas como "EO" o "PET") no se modifican.
+
+    Parameters
+    ----------
+    token : str
+        Token en minúsculas y sin tildes.
+
+    Returns
+    -------
+    str
+        Raíz normalizada.
+    """
+    if token.isdigit() or len(token) <= 3:
+        return token
+    if token.endswith("s"):
+        token = token[:-1]
+    if len(token) > 3 and token.endswith("e"):
+        token = token[:-1]
+    return token
 
 
 def load_corpus(path: Path):

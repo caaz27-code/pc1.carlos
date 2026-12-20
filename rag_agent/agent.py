@@ -7,12 +7,13 @@ Flujo
 3. Redactar el reporte con el LLM, o con una plantilla si no hay LLM.
 4. Adjuntar citas, alertas y la marca de validación humana obligatoria.
 """
+import time
 from datetime import date
 
 from . import llm_client
 from .schemas import DetectionSummary, InspectionInput, InspectionReport
 from .security import scan_for_prompt_injection, wrap_untrusted
-from .tools import build_query, quality_alerts, query_normativa
+from .tools import quality_alerts, retrieve_context, retriever_mode
 
 DISCLAIMER = ("Reporte PRELIMINAR generado con apoyo de IA. No determina infracciones, sanciones "
               "ni daño ambiental y requiere validación de un profesional responsable.")
@@ -107,7 +108,8 @@ def run_agent(summary: DetectionSummary, inspection: InspectionInput, use_llm: b
     InspectionReport
         Reporte con citas, alertas y traza de herramientas.
     """
-    trace = []
+    trace, latency = [], {}
+    t0 = time.perf_counter()
     alerts = quality_alerts(summary)
     for field in ("sector", "observaciones"):
         scan = scan_for_prompt_injection(getattr(inspection, field))
@@ -115,11 +117,14 @@ def run_agent(summary: DetectionSummary, inspection: InspectionInput, use_llm: b
             alerts.append(f"Posible inyección de prompt neutralizada en '{field}': "
                           f"{', '.join(scan.detected_patterns)}.")
     trace.append({"tool": "security_scan", "status": "ok"})
+    latency["seguridad"] = round((time.perf_counter() - t0) * 1000, 1)
 
-    query = build_query(summary, inspection)
-    chunks = query_normativa(query, k=k)
-    trace.append({"tool": "query_normativa", "status": f"{len(chunks)} fragmentos"})
+    t0 = time.perf_counter()
+    chunks = retrieve_context(summary, inspection, k=k)
+    trace.append({"tool": "query_normativa", "status": f"{len(chunks)} fragmentos ({retriever_mode()})"})
+    latency["recuperacion"] = round((time.perf_counter() - t0) * 1000, 1)
 
+    t0 = time.perf_counter()
     mode, error = "offline (plantilla)", None
     markdown = template_report(summary, inspection, chunks)
     if use_llm and llm_client.llm_available():
@@ -130,7 +135,9 @@ def run_agent(summary: DetectionSummary, inspection: InspectionInput, use_llm: b
         except Exception as exc:  # noqa: BLE001 - se informa y se usa la plantilla
             error = f"LLM no disponible: {exc}"
     trace.append({"tool": "build_report", "status": mode})
+    latency["generacion"] = round((time.perf_counter() - t0) * 1000, 1)
+    latency["total_agente"] = round(sum(latency.values()), 1)
 
     cited = [c.citation for c in chunks if c.citation in markdown]
     return InspectionReport(markdown=markdown, citas=cited, alertas=alerts, modo_llm=mode,
-                            traza=trace, error=error)
+                            traza=trace, latencia_ms=latency, recuperacion=retriever_mode(), error=error)
