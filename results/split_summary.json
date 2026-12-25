@@ -1,0 +1,62 @@
+{
+  "train": {
+    "images": 1099,
+    "groups": [
+      "taco/batch_1",
+      "taco/batch_10",
+      "taco/batch_11",
+      "taco/batch_12",
+      "taco/batch_13",
+      "taco/batch_15",
+      "taco/batch_4",
+      "taco/batch_6",
+      "taco/batch_7",
+      "taco/batch_8",
+      "taco/batch_9"
+    ],
+    "objects_per_class": {
+      "botella_plastico": 278,
+      "bolsa_plastico": 693,
+      "envase_rigido": 948,
+      "fragmento_plastico": 491,
+      "red_cabo_pesca": 25,
+      "neumatico": 0,
+      "madera": 0,
+      "otro_residuo": 1302
+    }
+  },
+  "val": {
+    "images": 189,
+    "groups": [
+      "taco/batch_2",
+      "taco/batch_3"
+    ],
+    "objects_per_class": {
+      "botella_plastico": 29,
+      "bolsa_plastico": 87,
+      "envase_rigido": 183,
+      "fragmento_plastico": 28,
+      "red_cabo_pesca": 0,
+      "neumatico": 0,
+      "madera": 0,
+      "otro_residuo": 237
+    }
+  },
+  "test": {
+    "images": 212,
+    "groups": [
+      "taco/batch_14",
+      "taco/batch_5"
+    ],
+    "objects_per_class": {
+      "botella_plastico": 28,
+      "bolsa_plastico": 70,
+      "envase_rigido": 157,
+      "fragmento_plastico": 64,
+      "red_cabo_pesca": 4,
+      "neumatico": 0,
+      "madera": 0,
+      "otro_residuo": 160
+    }
+  }
+}
