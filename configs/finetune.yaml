@@ -1,0 +1,40 @@
+# Configuración del ajuste fino del CP3 (ejecución ft-v1).
+# Es la única fuente de los hiperparámetros: src/project/finetune.py la lee.
+# Cambiar un valor aquí = nueva ejecución; registrarla en docs/experiments.md.
+
+run_id: ft-v1
+seed: 42
+
+model:
+  architecture: yolov8n            # YOLOv8 nano, ~3.0 M parámetros con 8 clases
+  base_weights: yolov8n.pt         # preentrenado en COCO (Ultralytics, AGPL-3.0)
+  library: ultralytics>=8.1        # versión exacta de cada ejecución: eval/ft-v1/run_info.json
+
+data:
+  dataset: TACO (CC BY 4.0), 1,500 imágenes, 4,784 objetos
+  data_yaml: data/processed/data.yaml   # generado por src/project/data.py
+  classes: [botella_plastico, bolsa_plastico, envase_rigido, fragmento_plastico,
+            red_cabo_pesca, neumatico, madera, otro_residuo]
+  split: agrupada por lote de TACO, semilla 42
+  train_batches: [1, 4, 6, 7, 8, 9, 10, 11, 12, 13, 15]   # 1,099 imágenes
+  val_batches: [2, 3]                                       # 189 imágenes
+  test_batches: [5, 14]                                     # 212 imágenes, 483 objetos
+
+train:
+  epochs: 50
+  patience: 15          # parada temprana según mAP de validación
+  imgsz: 640
+  batch: 16
+  optimizer: SGD        # fijo: con "auto" Ultralytics ignora lr0
+  lr0: 0.01
+
+selection:
+  checkpoint: best.pt   # elegido por Ultralytics con la métrica de validación (fitness)
+  test_used_for_selection: false   # la prueba se evalúa una sola vez, al final
+
+evaluation:
+  split_file: data/processed/test.txt
+  function: src/project/evaluation.py::evaluate_on_split
+  conf: 0.001           # umbral bajo para trazar toda la curva precisión-exhaustividad
+  iou_match: 0.5
+  baseline_label_map: COCO_TO_PROJECT
