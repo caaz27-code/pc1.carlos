@@ -18,3 +18,6 @@
 | 2026-12-16 | Normalización de plurales en BM25 | Sin normalizar; *stemmer* completo (Snowball) | "muelle" no coincidía con "muelles"; la regla simple mejoró el MRR de 0.812 a 0.917 sin dependencias |
 | 2026-12-16 | Base operativa en CSV local, sin imágenes ni datos personales | Base de datos SQL; guardar imágenes | Suficiente para el prototipo y respeta la privacidad |
 | 2026-12-19 | Agregar 26 fotos propias más (total 57, 7.1 MB) y excluir 3 de la segunda tanda: 2 con logo o marca de agua de terceros y 1 con rótulos tipo evidencia | Subir las 29 | Evitar material con derechos de terceros o de casos en un repositorio público |
+| 2026-12-25 | Hiperparámetros en un archivo único `configs/finetune.yaml` que lee `finetune.py` | Valores escritos en el código | La configuración de cada ejecución queda versionada y no puede diferir del código |
+| 2026-12-25 | Elegir el checkpoint por validación y evaluar la prueba una sola vez | Revisar la prueba para ajustar | Evita sobreajustar a la prueba; es la condición de la guía para el CP3 |
+| 2026-12-25 | Medir el costo de inferencia en CPU con la misma arquitectura (sin GPU) | Esperar a otra sesión de Colab | El tamaño y la latencia dependen de la arquitectura y del número de clases, no de los pesos |

@@ -73,3 +73,25 @@ def test_comparison_table():
           "n_ground_truth": {"botella_plastico": 10}}
     table = comparison_table(base, ft)
     assert "+0.400" in table and "`botella_plastico` | 10" in table
+
+
+def test_finetune_config_is_single_source():
+    from project.finetune import DEFAULTS, load_config
+
+    cfg = load_config()
+    assert DEFAULTS["optimizer"] == "SGD" and DEFAULTS["lr0"] == 0.01 and DEFAULTS["epochs"] == 50
+    assert cfg.get("seed", 42) == 42
+
+
+def test_run_report_summarizes_results_csv(tmp_path):
+    from project.run_report import collect_run, summarize_results_csv
+
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "results.csv").write_text(
+        "epoch,time,metrics/precision(B),metrics/recall(B),metrics/mAP50(B),metrics/mAP50-95(B)\n"
+        "1,30.5,0.2,0.1,0.10,0.05\n2,61.0,0.4,0.3,0.25,0.14\n3,91.2,0.35,0.3,0.22,0.12\n")
+    summary = summarize_results_csv(run / "results.csv")
+    assert summary["epochs_run"] == 3 and summary["best_epoch"] == 2 and summary["train_seconds"] == 91.2
+    info = collect_run(run, out_root=tmp_path / "eval", gpu_mem_gb=2.1)
+    assert (tmp_path / "eval" / "ft-v1" / "curvas" / "results.csv").exists() and info["gpu_mem_gb"] == 2.1

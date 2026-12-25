@@ -12,8 +12,34 @@ import argparse
 
 from . import config
 
-# Hiperparámetros iniciales previstos (confirmar en CP2, ver docs/experiments.md).
-DEFAULTS = {"epochs": 50, "imgsz": 640, "batch": 16, "optimizer": "SGD", "lr0": 0.01, "patience": 15}
+CONFIG_PATH = config.ROOT / "configs" / "finetune.yaml"
+# Respaldo si no hay PyYAML: mismos valores que configs/finetune.yaml (sección train).
+_FALLBACK = {"epochs": 50, "imgsz": 640, "batch": 16, "optimizer": "SGD", "lr0": 0.01, "patience": 15}
+
+
+def load_config(path=CONFIG_PATH) -> dict:
+    """Lee ``configs/finetune.yaml``, la fuente única de los hiperparámetros.
+
+    Parameters
+    ----------
+    path : pathlib.Path, optional
+        Ruta del archivo de configuración.
+
+    Returns
+    -------
+    dict
+        Configuración completa; si PyYAML o el archivo no están disponibles,
+        devuelve solo la sección ``train`` de respaldo y la semilla.
+    """
+    try:
+        import yaml
+
+        return yaml.safe_load(open(path, encoding="utf-8"))
+    except (ImportError, OSError):
+        return {"train": dict(_FALLBACK), "seed": config.SEED}
+
+
+DEFAULTS = load_config()["train"]
 
 
 def train(data_yaml: str, base_weights: str = config.YOLO_BASE_WEIGHTS, project: str = "runs/residuos",
@@ -40,7 +66,8 @@ def train(data_yaml: str, base_weights: str = config.YOLO_BASE_WEIGHTS, project:
 
     params = {**DEFAULTS, **overrides}
     model = YOLO(base_weights)
-    model.train(data=data_yaml, project=project, name=name, seed=config.SEED, exist_ok=True, **params)
+    model.train(data=data_yaml, project=project, name=name, seed=load_config().get("seed", config.SEED),
+                exist_ok=True, **params)
     return str(model.trainer.best)
 
 

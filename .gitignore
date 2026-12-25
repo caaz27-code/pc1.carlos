@@ -16,6 +16,7 @@ data/processed/*
 !data/raw/.gitkeep
 !data/processed/.gitkeep
 data/evidencia/
+data/operativa/
 
 # Pesos y artefactos de entrenamiento
 *.pt
