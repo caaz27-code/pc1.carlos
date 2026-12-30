@@ -1,0 +1,22 @@
+{
+  "ap50_per_class": {
+    "bolsa_plastico": 0.1913,
+    "botella_plastico": 0.2238,
+    "envase_rigido": 0.2641,
+    "fragmento_plastico": 0.2168,
+    "otro_residuo": 0.0411,
+    "red_cabo_pesca": 0.0
+  },
+  "map50": 0.1562,
+  "ap50_class_agnostic": 0.4329,
+  "n_ground_truth": {
+    "bolsa_plastico": 70,
+    "envase_rigido": 157,
+    "red_cabo_pesca": 4,
+    "otro_residuo": 160,
+    "fragmento_plastico": 64,
+    "botella_plastico": 28
+  },
+  "n_images": 212,
+  "weights": "/content/pc1.carlos/runs/detect/runs/residuos/yolov8n_ft/weights/best.pt"
+}
