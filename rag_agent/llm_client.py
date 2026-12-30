@@ -41,7 +41,7 @@ def llm_available() -> bool:
         return False
 
 
-def chat(user_prompt: str, temperature: float = 0.2, timeout: int = 120) -> str:
+def chat(user_prompt: str, temperature: float = 0.2, timeout: int = 120, system: str = None) -> str:
     """Envía un mensaje al LLM y devuelve la respuesta.
 
     Parameters
@@ -52,6 +52,8 @@ def chat(user_prompt: str, temperature: float = 0.2, timeout: int = 120) -> str:
         Temperatura baja para reducir alucinaciones.
     timeout : int, optional
         Tiempo máximo de espera en segundos.
+    system : str, optional
+        Mensaje de sistema; por defecto, ``SYSTEM_PROMPT`` (reportes de inspección).
 
     Returns
     -------
@@ -59,7 +61,7 @@ def chat(user_prompt: str, temperature: float = 0.2, timeout: int = 120) -> str:
         Texto generado por el modelo.
     """
     body = {"model": config.LLM_MODEL, "temperature": temperature,
-            "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+            "messages": [{"role": "system", "content": system or SYSTEM_PROMPT},
                          {"role": "user", "content": user_prompt}]}
     request = urllib.request.Request(
         f"{config.LLM_BASE_URL}/chat/completions", data=json.dumps(body).encode(),

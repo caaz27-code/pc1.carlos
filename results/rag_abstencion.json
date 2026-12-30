@@ -1,0 +1,38 @@
+[
+  {
+    "modo": "bm25",
+    "min_bm25": 0.0,
+    "min_sim": 0.8,
+    "cobertura_en_ambito": 1.0,
+    "abstencion_fuera_ambito": 0.625,
+    "n_en_ambito": 16,
+    "n_fuera_ambito": 8
+  },
+  {
+    "modo": "bm25",
+    "min_bm25": 1.0,
+    "min_sim": 0.8,
+    "cobertura_en_ambito": 1.0,
+    "abstencion_fuera_ambito": 0.625,
+    "n_en_ambito": 16,
+    "n_fuera_ambito": 8
+  },
+  {
+    "modo": "bm25",
+    "min_bm25": 2.0,
+    "min_sim": 0.8,
+    "cobertura_en_ambito": 0.938,
+    "abstencion_fuera_ambito": 0.75,
+    "n_en_ambito": 16,
+    "n_fuera_ambito": 8
+  },
+  {
+    "modo": "bm25",
+    "min_bm25": 3.0,
+    "min_sim": 0.8,
+    "cobertura_en_ambito": 0.875,
+    "abstencion_fuera_ambito": 0.875,
+    "n_en_ambito": 16,
+    "n_fuera_ambito": 8
+  }
+]

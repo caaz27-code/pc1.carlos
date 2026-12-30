@@ -5,10 +5,12 @@ Diseño
 - **Modelo de embeddings:** ``intfloat/multilingual-e5-small`` (multilingüe, buen
   desempeño en español, 384 dimensiones, corre en CPU). Usa los prefijos
   ``"query: "`` y ``"passage: "`` que recomienda el modelo.
-- **Base vectorial:** matriz NumPy normalizada, guardada en caché en
-  ``data/corpus/embeddings_<modelo>.npy``. Con 24 fragmentos, la búsqueda exacta
-  por producto punto toma menos de 1 ms; FAISS solo se justificaría con decenas
-  de miles de fragmentos.
+- **Base vectorial:** índice FAISS ``IndexFlatIP`` (producto interno sobre
+  vectores normalizados = similitud coseno, búsqueda exacta). Si ``faiss-cpu``
+  no está instalado se usa la misma búsqueda con NumPy; los resultados son
+  idénticos. Los vectores se guardan en ``data/corpus/embeddings_<modelo>_<hash>.npy``
+  y el índice en ``.faiss`` junto a ellos; el hash cambia si cambia el corpus,
+  así que un corpus actualizado se reindexa solo.
 - **Estrategia híbrida:** *Reciprocal Rank Fusion* (RRF) de los rankings de BM25
   (términos exactos, como números de norma) y de embeddings (sinónimos y paráfrasis).
 """
@@ -21,6 +23,36 @@ import numpy as np
 from .schemas import NormativeChunk
 
 DEFAULT_MODEL = "intfloat/multilingual-e5-small"
+
+
+def build_index(matrix: np.ndarray, path: Path = None):
+    """Crea (o carga) un índice FAISS de producto interno; ``None`` si no hay FAISS.
+
+    Parameters
+    ----------
+    matrix : numpy.ndarray
+        Vectores normalizados ``(n, d)`` en ``float32``.
+    path : pathlib.Path, optional
+        Archivo ``.faiss`` donde guardar o leer el índice.
+
+    Returns
+    -------
+    tuple
+        ``(indice, backend)``, con ``backend`` igual a ``"faiss"`` o ``"numpy"``.
+    """
+    try:
+        import faiss
+    except ImportError:
+        return None, "numpy"
+    if path is not None and Path(path).exists():
+        index = faiss.read_index(str(path))
+        if index.ntotal == len(matrix) and index.d == matrix.shape[1]:
+            return index, "faiss"
+    index = faiss.IndexFlatIP(matrix.shape[1])
+    index.add(matrix)
+    if path is not None:
+        faiss.write_index(index, str(path))
+    return index, "faiss"
 
 
 class SentenceTransformerEncoder:
@@ -83,6 +115,8 @@ class EmbeddingRetriever:
             if cache is not None:
                 cache.parent.mkdir(parents=True, exist_ok=True)
                 np.save(cache, self.matrix)
+        self.matrix = np.ascontiguousarray(self.matrix, dtype=np.float32)
+        self.index, self.backend = build_index(self.matrix, cache.with_suffix(".faiss") if cache else None)
 
     def rank(self, query: str):
         """Devuelve índices y similitudes coseno, de mayor a menor.
@@ -97,10 +131,28 @@ class EmbeddingRetriever:
         list of tuple of (int, float)
             ``(índice, similitud)`` para todos los fragmentos.
         """
-        q = self.encoder.encode([query], kind="query")[0]
-        scores = self.matrix @ q
+        q = np.ascontiguousarray(self.encoder.encode([query], kind="query"), dtype=np.float32)
+        if self.index is not None:
+            scores, ids = self.index.search(q, len(self.chunks))
+            return [(int(i), float(s)) for i, s in zip(ids[0], scores[0]) if i >= 0]
+        scores = self.matrix @ q[0]
         order = np.argsort(-scores)
         return [(int(i), float(scores[i])) for i in order]
+
+    def similarity(self, query: str) -> dict:
+        """Similitud coseno de la consulta con cada fragmento, por ``id``.
+
+        Parameters
+        ----------
+        query : str
+            Consulta.
+
+        Returns
+        -------
+        dict
+            ``{id_fragmento: similitud}``; se usa para el umbral de pertinencia.
+        """
+        return {self.chunks[i]["id"]: s for i, s in self.rank(query)}
 
     def search(self, query: str, k: int = 4):
         """Devuelve los ``k`` fragmentos más similares.
@@ -136,6 +188,7 @@ class HybridRetriever:
     def __init__(self, bm25, dense, k_rrf: int = 60):
         self.bm25, self.dense, self.k_rrf = bm25, dense, k_rrf
         self.chunks = bm25.chunks
+        self.backend = dense.backend
 
     def search(self, query: str, k: int = 4):
         """Combina ambos rankings y devuelve los ``k`` mejores.

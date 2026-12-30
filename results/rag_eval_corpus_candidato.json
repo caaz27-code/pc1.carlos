@@ -1,0 +1,10 @@
+[
+  {
+    "modo": "bm25",
+    "hit@1": 0.562,
+    "hit@5": 0.812,
+    "mrr": 0.667,
+    "n": 16,
+    "corpus": "normativa_auto.jsonl"
+  }
+]

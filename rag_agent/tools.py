@@ -28,6 +28,11 @@ SCENARIO_TERMS = {
 _retriever = None
 _retriever_mode = None
 _requested_mode = None
+_bm25 = None
+_dense = None
+
+ABSTENTION_MESSAGE = ("No se recuperó normativa pertinente en el corpus para esta consulta. "
+                      "Derivar al especialista; el sistema no responde sin fuentes.")
 
 
 def get_retriever(mode: str = None):
@@ -47,12 +52,13 @@ def get_retriever(mode: str = None):
     """
     import os
 
-    global _retriever, _retriever_mode, _requested_mode
+    global _retriever, _retriever_mode, _requested_mode, _bm25, _dense
     mode = mode or os.getenv("RETRIEVER", "hybrid")
     if _retriever is None or mode != _requested_mode:
         _requested_mode = mode
         chunks = load_corpus(config.CORPUS_PATH)
         bm25 = BM25Retriever(chunks)
+        _bm25, _dense = bm25, None
         _retriever, _retriever_mode = bm25, "bm25"
         if mode in ("hybrid", "dense"):
             try:
@@ -62,15 +68,61 @@ def get_retriever(mode: str = None):
                     os.getenv("EMBEDDING_MODEL", "intfloat/multilingual-e5-small")),
                     cache_dir=config.CORPUS_PATH.parent)
                 _retriever = HybridRetriever(bm25, dense) if mode == "hybrid" else dense
-                _retriever_mode = mode
+                _retriever_mode, _dense = f"{mode}+{dense.backend}", dense
             except Exception as exc:  # noqa: BLE001 - sin embeddings se usa BM25
                 print(f"[RAG] Embeddings no disponibles ({type(exc).__name__}); se usa BM25.")
     return _retriever
 
 
 def retriever_mode() -> str:
-    """Estrategia de recuperación activa (``hybrid``, ``dense`` o ``bm25``)."""
+    """Estrategia activa: ``bm25``, ``dense+faiss``, ``hybrid+faiss`` o ``...+numpy``."""
     return _retriever_mode or "sin inicializar"
+
+
+def relevance_thresholds() -> tuple:
+    """Umbrales de pertinencia, configurables por entorno.
+
+    Returns
+    -------
+    tuple of float
+        ``(min_bm25, min_sim)``. ``RAG_MIN_BM25`` (por defecto 2.0) es el puntaje
+        BM25 mínimo; ``RAG_MIN_SIM`` (por defecto 0.80) es la similitud coseno
+        mínima con embeddings E5. Ambos se calibraron o deben calibrarse con
+        ``eval/rag_eval.py`` (preguntas en ámbito y fuera de ámbito).
+    """
+    import os
+
+    return float(os.getenv("RAG_MIN_BM25", "2.0")), float(os.getenv("RAG_MIN_SIM", "0.80"))
+
+
+def filter_relevant(query: str, chunks):
+    """Aplica el umbral de pertinencia a fragmentos ya recuperados.
+
+    Un fragmento se conserva si su puntaje BM25 alcanza ``RAG_MIN_BM25`` **o**
+    si su similitud coseno alcanza ``RAG_MIN_SIM`` (cuando hay embeddings). Así
+    pasan tanto las coincidencias exactas (números de norma) como las paráfrasis,
+    y se descartan los fragmentos que solo comparten palabras sueltas.
+
+    Parameters
+    ----------
+    query : str
+        Consulta original.
+    chunks : list of NormativeChunk
+        Fragmentos devueltos por el recuperador.
+
+    Returns
+    -------
+    list of NormativeChunk
+        Fragmentos pertinentes, en el mismo orden; lista vacía = abstenerse.
+    """
+    from .retriever import tokenize
+
+    min_bm25, min_sim = relevance_thresholds()
+    terms = tokenize(query)
+    index = {c["id"]: i for i, c in enumerate(_bm25.chunks)}
+    sims = _dense.similarity(query) if _dense is not None else {}
+    return [c for c in chunks
+            if _bm25._score(terms, index[c.id]) >= min_bm25 or sims.get(c.id, -1.0) >= min_sim]
 
 
 MANAGEMENT_QUERY = "segregación recolección EO-RS valorización disposición final autorizada"
@@ -149,7 +201,7 @@ def retrieve_context(summary: DetectionSummary, inspection: InspectionInput, k: 
     return chunks
 
 
-def query_normativa(query: str, k: int = 5, mode: str = None):
+def query_normativa(query: str, k: int = 5, mode: str = None, gate: bool = True):
     """Recupera fragmentos normativos para una consulta.
 
     Parameters
@@ -160,13 +212,17 @@ def query_normativa(query: str, k: int = 5, mode: str = None):
         Número de fragmentos.
     mode : {'hybrid', 'bm25', 'dense'}, optional
         Estrategia de recuperación (ver :func:`get_retriever`).
+    gate : bool, optional
+        Si es ``True``, aplica :func:`filter_relevant`; ``False`` devuelve el
+        ranking completo (se usa para medir acierto@k y MRR).
 
     Returns
     -------
     list of NormativeChunk
-        Fragmentos recuperados.
+        Fragmentos recuperados (posiblemente vacía si nada es pertinente).
     """
-    return get_retriever(mode).search(query, k=k)
+    chunks = get_retriever(mode).search(query, k=k)
+    return filter_relevant(query, chunks) if gate else chunks
 
 
 def quality_alerts(summary: DetectionSummary) -> list:

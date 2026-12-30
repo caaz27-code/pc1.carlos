@@ -13,7 +13,7 @@ from datetime import date
 from . import llm_client
 from .schemas import DetectionSummary, InspectionInput, InspectionReport
 from .security import scan_for_prompt_injection, wrap_untrusted
-from .tools import quality_alerts, retrieve_context, retriever_mode
+from .tools import ABSTENTION_MESSAGE, quality_alerts, retrieve_context, retriever_mode
 
 DISCLAIMER = ("Reporte PRELIMINAR generado con apoyo de IA. No determina infracciones, sanciones "
               "ni daño ambiental y requiere validación de un profesional responsable.")
@@ -74,7 +74,7 @@ def template_report(summary: DetectionSummary, inspection: InspectionInput, chun
         Reporte en Markdown.
     """
     sector = scan_for_prompt_injection(inspection.sector).sanitized_text
-    normas = "\n".join(f"- {c.citation} **{c.section}.** {c.text}" for c in chunks) or "- Sin fragmentos."
+    normas = "\n".join(f"- {c.citation} **{c.section}.** {c.text}" for c in chunks) or f"- {ABSTENTION_MESSAGE}"
     return (
         f"## Reporte preliminar de residuos sólidos visibles\n\n"
         f"**Sector:** {sector} · **Escenario:** {inspection.escenario} · "
@@ -127,7 +127,10 @@ def run_agent(summary: DetectionSummary, inspection: InspectionInput, use_llm: b
     t0 = time.perf_counter()
     mode, error = "offline (plantilla)", None
     markdown = template_report(summary, inspection, chunks)
-    if use_llm and llm_client.llm_available():
+    if not chunks:
+        alerts.append(ABSTENTION_MESSAGE)
+        mode = "abstencion (sin normativa pertinente)"
+    elif use_llm and llm_client.llm_available():
         try:
             text = llm_client.chat(build_prompt(summary, inspection, chunks))
             markdown = text if DISCLAIMER in text else f"{text}\n\n> {DISCLAIMER}"

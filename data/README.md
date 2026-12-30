@@ -37,12 +37,38 @@ Para la prueba de dominio cuantitativa (CP3) se anotará un subconjunto con etiq
 
 ## 2. Corpus del RAG
 
-`data/corpus/normativa_residuos.jsonl` tiene 24 fragmentos (`id`, `document`, `section`, `text`) transcritos del *Compendio técnico y normativo ambiental: residuos sólidos en muelles y costa del Perú* (`docs/references/catalogo_residuos_normativa.md`):
+| Fuente | Contenido | Licencia | Tamaño | Fecha de versión |
+|---|---|---|---|---|
+| *Compendio técnico y normativo ambiental: residuos sólidos en muelles y costa del Perú*, elaborado por el autor ([`docs/references/compendio_normativo_residuos.docx`](../docs/references/compendio_normativo_residuos.docx); versión legible en [`catalogo_residuos_normativa.md`](../docs/references/catalogo_residuos_normativa.md)) | Parte I: escenarios (litoral, muelles, agua), 3 fichas y nota de registro fotográfico. Parte II: 6 normas generales (D.L. N.° 1278, D.S. N.° 014-2017-MINAM, NTP 900.058:2019, entre otras), 7 regímenes sectoriales (pesca, portuario/MARPOL, etc.) y 4 reglas operativas | Texto propio del autor. Las normas citadas son textos oficiales del Estado peruano, de dominio público | 1 documento · 5 tablas · 38 KB | 2026-12-11 |
 
-- **Parte I:** escenarios (litoral, muelles, agua), fichas descriptivas y nota sobre registro fotográfico.
-- **Parte II:** D.L. N.° 1278, D.S. N.° 014-2017-MINAM, NTP 900.058:2019, normas sectoriales (pesca, portuario/MARPOL, etc.) y reglas operativas.
+**Archivos**
 
-> Antes de la entrega final, verificar la vigencia y el número de cada norma en *El Peruano* o en el SPIJ, y añadir los textos oficiales en PDF si se requiere más detalle.
+| Archivo | Uso | Fragmentos | Palabras |
+|---|---|---|---|
+| `data/corpus/normativa_residuos.jsonl` | **Corpus de la app** (curado a mano: un fragmento por idea, textos condensados) | 24 | 1,107 |
+| `data/corpus/candidatos/normativa_auto.jsonl` | Candidato generado automáticamente desde el `.docx` (filas completas de las tablas) | 26 | 1,447 |
+| `data/corpus/candidatos/id_map.json` | Equivalencia de ids curado → candidato, para evaluar el candidato con las mismas preguntas | — | — |
+| `data/corpus/*.npy`, `*.faiss` | Caché de embeddings e índice FAISS; se regeneran solos y no se versionan | — | — |
+
+Cada fragmento tiene `id`, `document`, `section`, `text`, `tipo` (escenario, ficha, nota, norma o regla), `fuente`, `fecha_version`, `vigencia` y `n_palabras`. En el corpus de la app hay 13 normas, 4 reglas, 3 escenarios, 3 fichas y 1 nota.
+
+**Cómo actualizar el corpus** (cuando cambie una norma o el compendio):
+
+1. Editar el compendio y guardar la nueva versión en `docs/references/compendio_normativo_residuos.docx`.
+2. Regenerar el candidato:
+   ```bash
+   PYTHONPATH=src python -m project.corpus --docx docs/references/compendio_normativo_residuos.docx \
+       --fecha AAAA-MM-DD --out data/corpus/candidatos/normativa_auto.jsonl
+   ```
+3. Si el cambio es puntual, editar también el fragmento curado correspondiente en `normativa_residuos.jsonl` (sin cambiar su `id`) y actualizar los metadatos:
+   ```bash
+   PYTHONPATH=src python -m project.corpus --enrich data/corpus/normativa_residuos.jsonl \
+       --fecha AAAA-MM-DD --out data/corpus/normativa_residuos.jsonl
+   ```
+4. Evaluar: `python eval/rag_eval.py` (y `--corpus data/corpus/candidatos/normativa_auto.jsonl --id-map data/corpus/candidatos/id_map.json` para el candidato). El candidato reemplaza al curado solo si no empeora acierto@1 ni MRR.
+5. Registrar el cambio en `docs/decisions.md`. El índice FAISS se reconstruye solo, porque su nombre lleva un hash del contenido.
+
+> Antes de la entrega final, verificar la vigencia y el número de cada norma en *El Peruano* o en el SPIJ (campo `vigencia`, que hoy dice "por verificar").
 
 ## 3. Base operativa
 

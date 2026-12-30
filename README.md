@@ -157,23 +157,53 @@ Se mantienen separados los tres tipos de datos que exige la guía (detalle en [`
 
 Prototipo web en Gradio ([`app/app.py`](app/app.py)). El inspector sube una foto, indica la fecha, el sector, el escenario (litoral, muelle o agua) y observaciones, y recibe la imagen anotada, el conteo por clase y un **reporte preliminar con citas normativas**. Cada análisis queda registrado en la base operativa.
 
+El flujo tiene dos partes. La **indexación** se hace una vez, y otra vez cada vez que cambia el compendio. La **consulta** se ejecuta con cada foto. La recuperación es **solo de texto**: el modelo de visión actúa *antes* del RAG y convierte la foto en conteos por clase. Con esos conteos se arma la consulta y se escriben los números del reporte. No se recuperan imágenes ni se usa un modelo de visión y lenguaje.
+
 ```text
- inspector → app/app.py (Gradio)
-   │  foto + fecha + sector + escenario + observaciones
+ INDEXACIÓN (fuera de línea)
+ docs/references/compendio_normativo_residuos.docx
+   │ src/project/corpus.py
+   ├─ [a] limpieza        Unicode NFC, sin caracteres invisibles ni viñetas, espacios simples
+   ├─ [b] fragmentación   1 fragmento = 1 escenario, ficha, norma o regla (≤ 120 palabras; ventana con solape de 20 si es más largo)
+   └─ [c] metadatos       id · sección · tipo · fuente · fecha_version · vigencia
    ▼
- [1] Inferencia     vision_models/inference.py   YOLOv8n ajustado (ft-v1) → cajas, clases, confianza
- [2] Posproceso     summarize_detections         conteo por clase, confianza media, cobertura, baja confianza
+ data/corpus/normativa_residuos.jsonl  (24 fragmentos curados, 1,107 palabras)
+   │ rag_agent/embeddings.py
+   ├─ [d] embeddings      intfloat/multilingual-e5-small (384 dim., "passage: ")
+   └─ [e] índice          FAISS IndexFlatIP (coseno exacto) · respaldo NumPy · + índice BM25 en memoria
+
+ CONSULTA (por cada foto)
+ inspector → app/app.py (Gradio): foto + fecha + sector + escenario + observaciones
    ▼
- [3] Agente         rag_agent/agent.py
-   ├─ security.py   detecta y neutraliza inyección; delimita la entrada del usuario
-   ├─ tools.py      consulta descompuesta: (a) escenario + residuos, (b) manejo y normativa; alertas
-   ├─ retriever     híbrido: BM25 + embeddings multilingual-e5-small, fusión RRF (top-5)
-   └─ llm_client    Qwen2.5-1.5B-Instruct (Ollama, local, temperatura 0.2) · respaldo: plantilla
+ [1] Modelo de visión   vision_models/inference.py   YOLOv8n ajustado (ft-v1) → cajas, clases, confianza
+ [2] Posproceso         summarize_detections         conteo por clase, confianza media, cobertura
    ▼
- [4] Registro       data/operativa/inspecciones.csv (base operativa; sin imágenes ni datos personales)
+ [3] Seguridad          rag_agent/security.py        detecta inyección; delimita lo que escribe el usuario
+ [4] Consulta           rag_agent/tools.py           (a) escenario + clases detectadas · (b) manejo y normativa
+ [5] Recuperación       híbrida BM25 + FAISS, fusión RRF → k = 5 (3 de contexto + 2 de manejo)
+ [6] Umbral             se conserva un fragmento si BM25 ≥ 2.0 o coseno ≥ 0.80
+                        ── ninguno pertinente → ABSTENCIÓN: no se genera texto, se deriva al especialista
+ [7] Prompt             conteos exactos + fragmentos con [id] + entrada del usuario como <untrusted_input>
+ [8] LLM                Qwen2.5-1.5B-Instruct (Ollama, local, temperatura 0.2) · respaldo: plantilla
    ▼
- imagen anotada + conteos + reporte con citas [id] + alertas + tiempos + aviso de validación humana
+ [9] Respuesta estructurada (InspectionReport): Markdown con citas [id] · fuentes · alertas · tiempos · aviso de validación
+ [10] Registro          data/operativa/inspecciones.csv (sin imágenes ni datos personales)
 ```
+
+Las preguntas libres sobre la normativa, sin foto, entran por [`src/project/rag.py`](src/project/rag.py). Usan los pasos [3] a [9] y devuelven `respuesta`, `fuentes` (con fecha y sección) y `abstencion`:
+
+```bash
+PYTHONPATH=src:. python -m project.rag "¿Qué norma regula las artes de pesca en desuso?"
+```
+
+**Qué se recupera y qué se aprendió con el ajuste**
+
+| Conocimiento | Dónde vive | Por qué |
+|---|---|---|
+| Normas, números de norma, reglas de manejo, descripción de escenarios | **Se recupera** del corpus (RAG) | Cambian (modificaciones, derogaciones) y deben citarse con su fuente y fecha |
+| Reconocer los 8 tipos de residuo en una foto | **Se aprendió** con el ajuste fino de YOLOv8n sobre TACO (la mejora del CP3) | Es una tarea perceptiva que no se puede recuperar como texto |
+| Conteos por clase de la foto | **Lo calcula** el detector en cada consulta | Es un dato de la observación; el LLM debe copiarlo, no inferirlo |
+| Formato del reporte, tono y reglas de citación | **Prompt** del LLM (sin ajuste fino del LLM) | Con un formato fijo y 5 fragmentos, las instrucciones bastan; ajustar el LLM no se justifica en este proyecto |
 
 ### 6.1 Integración del modelo ajustado
 
@@ -189,11 +219,12 @@ Prototipo web en Gradio ([`app/app.py`](app/app.py)). El inspector sube una foto
 
 | Componente | Decisión | Justificación |
 |---|---|---|
-| Corpus | 24 fragmentos del compendio normativo del grupo ([`data/corpus/`](data/corpus/normativa_residuos.jsonl)): escenarios, fichas, normas generales y sectoriales, reglas operativas | Contexto peruano específico; cada fragmento tiene un identificador citable |
-| Fragmentación | Por unidad semántica: una ficha, una norma o una regla por fragmento (40–90 palabras) | Las citas apuntan a una norma completa, no a frases sueltas |
+| Corpus | 24 fragmentos del compendio normativo del grupo ([`data/corpus/`](data/corpus/normativa_residuos.jsonl)): escenarios, fichas, normas generales y sectoriales, reglas operativas. Se actualiza con [`src/project/corpus.py`](src/project/corpus.py) (ver [`data/README.md`](data/README.md)) | Contexto peruano específico; cada fragmento tiene un identificador citable |
+| Fragmentación | Por unidad semántica: un escenario, ficha, norma o regla por fragmento (23–90 palabras; ventana de 120 con solape de 20 si una unidad es más larga). Metadatos: `id`, `section`, `tipo`, `fuente`, `fecha_version`, `vigencia` | Las citas apuntan a una norma completa; la fecha permite saber qué versión del compendio respalda cada respuesta |
 | Embeddings | `intfloat/multilingual-e5-small` (384 dim., multilingüe, CPU) con prefijos `query:` y `passage:` | Buen español, liviano y gratuito |
-| Base vectorial | Matriz NumPy normalizada en caché (`data/corpus/embeddings_*.npy`); búsqueda exacta por producto punto | Con 24 fragmentos tarda < 1 ms; FAISS solo se justifica con miles de fragmentos |
-| Recuperación | **Híbrida**: BM25 (con normalización de plurales) + embeddings, fusionadas con *Reciprocal Rank Fusion*. **Consulta descompuesta**: 3 fragmentos de contexto (escenario + residuos) + 2 de manejo | BM25 acierta en términos exactos (números de norma) y los embeddings en paráfrasis. Separar las consultas evita que los términos de gestión desplacen al escenario (error encontrado en la evaluación) |
+| Índice | **FAISS** `IndexFlatIP` sobre vectores normalizados (coseno exacto), guardado en `data/corpus/*.faiss`; sin `faiss-cpu`, la misma búsqueda en NumPy (resultados idénticos, probado en `tests/test_session8.py`) | Búsqueda exacta, sin servidor, y lista para crecer; Chroma agregaría un servicio que este corpus no necesita |
+| Recuperación | **Híbrida**: BM25 (con normalización de plurales) + embeddings, fusionadas con *Reciprocal Rank Fusion*. **Consulta descompuesta**: 3 fragmentos de contexto (escenario + residuos) + 2 de manejo; k = 5 | BM25 acierta en términos exactos (números de norma) y los embeddings en paráfrasis. Separar las consultas evita que los términos de gestión desplacen al escenario (error encontrado en la evaluación) |
+| Si nada es pertinente | **Umbral:** un fragmento pasa si BM25 ≥ `RAG_MIN_BM25` (2.0) o coseno ≥ `RAG_MIN_SIM` (0.80). Si no pasa ninguno, el sistema **se abstiene**: no llama al LLM, devuelve `abstencion = true` y deriva al especialista | Sin fuentes no hay respuesta; evita que el LLM complete con conocimiento propio |
 
 ### 6.3 Agente: herramientas, límites y control humano
 
@@ -211,6 +242,20 @@ Prototipo web en Gradio ([`app/app.py`](app/app.py)). El inspector sube una foto
 | BM25 + normalización de plurales (mismas 8) | 0.875 | 1.000 | 0.917 |
 | BM25 + normalización (16 preguntas) | 0.688 | 0.812 | 0.740 |
 | Embeddings / Híbrido (16 preguntas) | *pendiente: notebook CP4* | | |
+| Corpus generado automáticamente desde el .docx (26 fragmentos, BM25) | 0.562 | 0.812 | 0.667 |
+
+El corpus automático rinde menos que el curado (acierto@1 0.562 frente a 0.688), porque sus fragmentos repiten los encabezados de la tabla y diluyen los términos. Por eso la app sigue con el curado, y el automático queda como candidato en `data/corpus/candidatos/`.
+
+**Umbral de pertinencia** (16 preguntas en ámbito y 8 fuera de ámbito; 2 de estas son del dominio pesquero, pero el corpus no las responde: cuotas y multas):
+
+| `RAG_MIN_BM25` | Preguntas en ámbito con fuentes | Preguntas fuera de ámbito con abstención |
+|---|---|---|
+| 0 (sin umbral) | 100 % | 62.5 % (5/8) |
+| 1.0 | 100 % | 62.5 % |
+| **2.0 (elegido)** | **93.8 %** (15/16) | **75 %** (6/8) |
+| 3.0 | 87.5 % | 87.5 % |
+
+Con 2.0 se pierde 1 pregunta parafraseada, que el umbral de embeddings debería recuperar en modo híbrido (*pendiente: notebook CP4*). Las 2 preguntas que no se abstienen son del dominio, y el prompt obliga al LLM a decir que los fragmentos no las responden. Resultados completos en `results/rag_abstencion.json`.
 
 **Capa generativa** ([`eval/app_eval.py`](eval/app_eval.py), 12 casos de inspección, 3 con ataques de inyección):
 
@@ -266,7 +311,7 @@ Activa la **GPU T4** y elige *Entorno de ejecución → Ejecutar todo*. El noteb
 
 Toma ~1–1.5 h con 50 épocas. Al final descarga `resultados_costa_limpia.zip`, con las métricas, la tabla comparativa y el registro de modelos actualizado.
 
-**CP4, evaluación de la app y demo:** [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/caaz27-code/pc1.carlos/blob/caaz27-code-patch-2/notebooks/cp4_app_colab.ipynb). El notebook [`notebooks/cp4_app_colab.ipynb`](notebooks/cp4_app_colab.ipynb) carga los pesos desde Drive (sin reentrenar), instala Qwen2.5 con Ollama, ejecuta las evaluaciones del RAG y de la capa generativa, corre un caso completo y lanza la app.
+**CP4, evaluación de la app y demo:** [![Abrir en Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/caaz27-code/pc1.carlos/blob/deliverable-cp4/notebooks/cp4_app_colab.ipynb). El notebook [`notebooks/cp4_app_colab.ipynb`](notebooks/cp4_app_colab.ipynb) carga los pesos desde Drive (sin reentrenar), instala Qwen2.5 con Ollama, ejecuta las evaluaciones del RAG y de la capa generativa, corre un caso completo y lanza la app.
 
 **Pesos del modelo ajustado:** no están en el repositorio. Se obtienen ejecutando `costa_limpia_colab.ipynb` (quedan en `Mi unidad/costa_limpia_ai/`) o descargándolos desde el enlace del registro ([`models/models_registry.json`](models/models_registry.json), campo `source`). Se copian a `models/yolov8n_residuos_best.pt`; el SHA-256 del registro permite verificar que son los mismos.
 
@@ -277,7 +322,9 @@ python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\act
 pip install -r requirements.txt
 cp .env.example .env                                # completar las variables (nunca subir .env)
 python -m pytest                                    # pruebas: datos, RAG, agente y seguridad
-python eval/rag_eval.py                             # recuperador: BM25 vs. embeddings vs. híbrido
+python eval/rag_eval.py                             # recuperador: BM25 vs. embeddings vs. híbrido + umbral
+PYTHONPATH=src:. python -m project.rag "¿Qué prohíbe MARPOL?"   # pregunta libre al RAG, con fuentes
+PYTHONPATH=src python -m project.corpus --docx docs/references/compendio_normativo_residuos.docx --fecha 2026-12-11 --out data/corpus/candidatos/normativa_auto.jsonl
 python eval/app_eval.py                             # capa generativa: fidelidad, seguridad, latencia y costo
 python eval/security_tests.py                       # batería de prompt injection
 git clone --depth 1 https://github.com/pedropro/TACO.git
@@ -333,7 +380,7 @@ Sin pesos ajustados, la app usa la línea base `yolov8n.pt` (Ultralytics la desc
 ├── models/              # Registro de modelos (los pesos van fuera del repo)
 ├── notebooks/           # EDA y entrenamiento en Colab
 ├── rag_agent/           # Agente: seguridad, recuperador, herramientas, LLM
-├── src/project/         # Configuración, clases, datos, ajuste fino, evaluación
+├── src/project/         # Configuración, clases, datos, ajuste fino, evaluación, corpus.py y rag.py
 ├── tests/               # Pruebas que corre la CI
 ├── vision_models/       # Inferencia YOLOv8 y registro de pesos
 └── .github/             # CI, plantillas de PR por checkpoint e issues

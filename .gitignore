@@ -18,6 +18,10 @@ data/processed/*
 data/evidencia/
 data/operativa/
 
+# Caché de embeddings e índice FAISS (se regeneran desde el corpus)
+data/corpus/*.npy
+data/corpus/*.faiss
+
 # Pesos y artefactos de entrenamiento
 *.pt
 *.pth

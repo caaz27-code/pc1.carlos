@@ -1,7 +1,7 @@
 """Esquemas Pydantic v2 para validar entradas, herramientas y salidas del agente."""
 from typing import Dict, List, Optional
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class InspectionInput(BaseModel):
@@ -36,12 +36,23 @@ class DetectionSummary(BaseModel):
 
 
 class NormativeChunk(BaseModel):
-    """Fragmento del corpus normativo recuperado por el RAG."""
+    """Fragmento del corpus normativo recuperado por el RAG.
+
+    Los metadatos (``tipo``, ``fuente``, ``fecha_version``, ``vigencia``) son
+    opcionales para que un corpus antiguo siga cargando; ``n_palabras`` y otros
+    campos extra del JSONL se ignoran.
+    """
+
+    model_config = ConfigDict(extra="ignore")
 
     id: str
     document: str
     section: str
     text: str
+    tipo: str = ""
+    fuente: str = ""
+    fecha_version: str = ""
+    vigencia: str = ""
     score: float = 0.0
 
     @property
